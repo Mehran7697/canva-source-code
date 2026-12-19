@@ -7,8 +7,8 @@ export const POST = route(async (request) => {
   const user = await requireApiUser();
   const { prompt } = await readJson(request, z.object({ prompt: z.string().trim().min(5).max(500) }));
   const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new HttpError(503, "AI tools need OPENAI_API_KEY on this server");
-  if (!await claimProviderQuota(user.id, "ai-image", 5)) throw new HttpError(429, "AI image limit reached for this hour");
+  if (!key) throw new HttpError(503, "کلید OpenAI روی سرور تنظیم نشده است");
+  if (!await claimProviderQuota(user.id, "ai-image", 5)) throw new HttpError(429, "سقف ساخت تصویر در این ساعت پر شده است");
   let response: Response;
   try {
     response = await fetch("https://api.openai.com/v1/images/generations", {
@@ -17,12 +17,12 @@ export const POST = route(async (request) => {
       signal: AbortSignal.timeout(90_000),
     });
   } catch {
-    throw new HttpError(502, "AI image service is unavailable");
+    throw new HttpError(502, "اتصال به سرویس ساخت تصویر برقرار نشد");
   }
-  if (!response.ok) throw new HttpError(502, "AI image generation failed");
+  if (!response.ok) throw new HttpError(502, "سرویس هوش مصنوعی نتوانست تصویر را بسازد");
   const payload = await response.json() as { data?: { b64_json?: string }[] };
   const encoded = payload.data?.[0]?.b64_json;
-  if (!encoded || encoded.length > 14_000_000) throw new HttpError(502, "AI returned an invalid or oversized image");
+  if (!encoded || encoded.length > 14_000_000) throw new HttpError(502, "حجم یا فرمت تصویر دریافتی قابل قبول نیست");
   try {
     return json({ upload: await saveUpload(user.id, "ai-generated.webp", Buffer.from(encoded, "base64")) }, 201);
   } catch (err) {

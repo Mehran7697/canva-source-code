@@ -11,6 +11,7 @@ export const MIN_DIMENSION = 16;
 export const MAX_DIMENSION = 8000;
 export const MAX_PAGES = 100;
 export const MAX_OBJECTS_PER_PAGE = 2000;
+export const MAX_POSTER_FIELDS = 30;
 
 const color = z.string().max(64);
 
@@ -29,11 +30,40 @@ export const pageSchema = z.object({
   objects: z.array(z.record(z.string(), z.unknown())).max(MAX_OBJECTS_PER_PAGE),
 });
 
+export const posterFieldSchema = z.object({
+  id: z.uuid(),
+  label: z.string().trim().min(1).max(80),
+  kind: z.enum(["text", "photo", "choice", "nationalId", "mobile", "button"]),
+  options: z.array(z.string().trim().min(1).max(80)).max(30),
+  required: z.boolean(),
+  showOnPoster: z.boolean(),
+  textFormat: z.enum(["fa", "en", "digits"]).optional(),
+  button: z.object({
+    caption: z.string().trim().min(1).max(64),
+    target: z.string().min(1).max(64),
+    validate: z.boolean(),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    ink: z.string().regex(/^#[0-9a-f]{6}$/i),
+  }).optional(),
+}).refine((field) => field.kind === "choice"
+  ? field.options.length >= 2 && new Set(field.options).size === field.options.length
+  : field.options.length === 0, { path: ["options"], message: "Invalid options for this field type" })
+  .refine((field) => field.kind === "button"
+    ? !!field.button && field.showOnPoster && !field.required
+    : field.button === undefined, { path: ["button"], message: "Invalid button variable" })
+  .refine((field) => field.kind === "text" || !field.textFormat, { path: ["textFormat"], message: "Format constraints apply to text only" });
+
+export type PosterField = z.infer<typeof posterFieldSchema>;
+
 export const designDocSchema = z.object({
   version: z.literal(1),
   width: z.number().int().min(MIN_DIMENSION).max(MAX_DIMENSION),
   height: z.number().int().min(MIN_DIMENSION).max(MAX_DIMENSION),
   pages: z.array(pageSchema).min(1).max(MAX_PAGES),
+  posterLayout: z.literal("responsive").optional(),
+  posterFields: z.array(posterFieldSchema).max(MAX_POSTER_FIELDS)
+    .refine((fields) => new Set(fields.map((field) => field.id)).size === fields.length, "Field IDs must be unique")
+    .optional(),
 });
 
 export type GradientBackground = z.infer<typeof gradientBackgroundSchema>;

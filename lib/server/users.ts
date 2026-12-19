@@ -30,7 +30,7 @@ export async function createUser(email: string, name: string, password: string):
     ]);
   } catch (err) {
     // The unique index on lower(email) also covers two signups racing each other.
-    if ((err as { code?: string }).code === UNIQUE_VIOLATION) throw new EmailTakenError("An account with this email already exists");
+    if ((err as { code?: string }).code === UNIQUE_VIOLATION) throw new EmailTakenError("با این ایمیل حساب کاربری وجود دارد");
     throw err;
   }
   return user;
@@ -52,7 +52,7 @@ export async function authenticate(email: string, password: string): Promise<Use
     return null;
   }
   const ok = await verifyPassword(password, row.password_hash);
-  if (ok && row.email_verified_at === null) throw new EmailNotVerifiedError("Verify your email before signing in");
+  if (ok && row.email_verified_at === null) throw new EmailNotVerifiedError("پیش از ورود، ایمیلت را تأیید کن");
   return ok ? { id: row.id, email: row.email, name: row.name } : null;
 }
 
@@ -111,7 +111,7 @@ export async function getOrCreateGoogleUser(identity: { sub: string; email: stri
     if (user) {
       const domain = email.split("@")[1];
       if (domain !== "gmail.com" && identity.hostedDomain?.toLowerCase() !== domain) {
-        throw new GoogleAccountConflictError("Sign in with your password for this existing account");
+        throw new GoogleAccountConflictError("برای ورود به این حساب از رمز عبور خود استفاده کن");
       }
     } else {
       user = { id: randomUUID(), email, name: identity.name };

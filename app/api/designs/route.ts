@@ -11,7 +11,7 @@ export const GET = route(async (request) => {
   const params = new URL(request.url).searchParams;
   const view = params.get("view") === "trash" ? "trash" : params.get("view") === "favourites" ? "favourites" : "active";
   const workspaceId = params.get("workspace") || undefined;
-  if (workspaceId && !z.uuid().safeParse(workspaceId).success) throw new HttpError(400, "Invalid workspace");
+  if (workspaceId && !z.uuid().safeParse(workspaceId).success) throw new HttpError(400, "فضای کاری نامعتبر است");
   return json({ designs: await listDesigns(user.id, q, view, params.get("folder") || undefined, workspaceId) });
 });
 
@@ -20,7 +20,7 @@ export const POST = route(async (request) => {
   const body = await readJson(request, createDesignSchema, MAX_DOC_BYTES);
   const doc = parseDesignDoc(body.doc);
   if (!doc.ok) throw new HttpError(400, doc.error);
-  if (body.workspaceId && !["admin", "editor"].includes(await getWorkspaceRole(user.id, body.workspaceId) ?? "")) throw new HttpError(403, "Workspace does not allow editing");
-  const design = await createDesign(user.id, body.title ?? "Untitled design", doc.value, null, body.workspaceId);
+  if (body.workspaceId && !["admin", "editor"].includes(await getWorkspaceRole(user.id, body.workspaceId) ?? "")) throw new HttpError(403, "در این فضای کاری اجازهٔ ویرایش نداری");
+  const design = await createDesign(user.id, body.title ?? "طرح بدون عنوان", doc.value, null, body.workspaceId);
   return json({ design: { id: design.id } }, 201);
 });

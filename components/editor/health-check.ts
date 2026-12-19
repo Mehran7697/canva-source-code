@@ -36,7 +36,7 @@ export async function checkDesignHealth(doc: DesignDoc, pages: number[], scale =
     const objects: FabricObject[] = [];
     loaded.forEach((result, i) => {
       if (result.status === "fulfilled" && result.value.length) objects.push(...result.value);
-      if (result.status !== "fulfilled" || !result.value.length || !isCompleteObject(page.objects[i], result.value[0])) issues.push({ page: pageIndex, label: String(page.objects[i].name ?? "Object"), kind: "asset", message: "This object or one of its assets could not load and may be missing from the export." });
+      if (result.status !== "fulfilled" || !result.value.length || !isCompleteObject(page.objects[i], result.value[0])) issues.push({ page: pageIndex, label: String(page.objects[i].name ?? "Object"), kind: "asset", message: "این عنصر یا یکی از فایل‌هایش بارگذاری نشد و ممکن است در خروجی دیده نشود." });
     });
     try {
       const inspect = (obj: FabricObject, backdrop: unknown, inheritedOpacity = 1) => {
@@ -52,10 +52,10 @@ export async function checkDesignHealth(doc: DesignDoc, pages: number[], scale =
         }
         if (obj instanceof FabricImage) {
           const scaling = obj.getObjectScaling();
-          if (Math.max(Math.abs(scaling.x), Math.abs(scaling.y)) * scale > 1.05) add("resolution", "Image is enlarged beyond its source pixels. Use a larger image or reduce the export size.");
+          if (Math.max(Math.abs(scaling.x), Math.abs(scaling.y)) * scale > 1.05) add("resolution", "تصویر از اندازهٔ اصلی بزرگ‌تر شده است. تصویر بزرگ‌تری انتخاب کن یا اندازهٔ خروجی را کاهش بده.");
         }
         if (!(obj instanceof FabricText)) return;
-        if (bounds.left < -0.5 || bounds.top < -0.5 || bounds.left + bounds.width > doc.width + 0.5 || bounds.top + bounds.height > doc.height + 0.5 || obj.clipPath || obj.group?.clipPath) add("cutoff", "Text crosses the page edge or has a clipping mask. Check that every character is visible.");
+        if (bounds.left < -0.5 || bounds.top < -0.5 || bounds.left + bounds.width > doc.width + 0.5 || bounds.top + bounds.height > doc.height + 0.5 || obj.clipPath || obj.group?.clipPath) add("cutoff", "بخشی از متن از صفحه بیرون زده یا بریده شده است. دیده‌شدن همهٔ حروف را بررسی کن.");
         const families = new Set([obj.fontFamily]);
         for (const line of Object.values(obj.styles ?? {})) for (const style of Object.values(line)) if (style.fontFamily) families.add(style.fontFamily);
         for (const family of families) if (!(available.get(family) ?? fontAvailable(family))) add("font", `Font "${family}" is unavailable on this device. Choose a bundled font to avoid substitution.`);

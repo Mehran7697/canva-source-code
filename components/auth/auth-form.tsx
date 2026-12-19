@@ -13,10 +13,10 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const googleError = {
-    google_not_configured: "Google sign-in is not set up yet. Use email and password for now.",
-    google_cancelled: "Google sign-in was cancelled. You can try again.",
-    google_existing_account: "This email already has an account. Log in with your password.",
-    google_auth_failed: "Google sign-in could not be completed. Please try again.",
+    google_not_configured: "ورود با گوگل هنوز فعال نیست. با ایمیل و رمز عبور وارد شو.",
+    google_cancelled: "ورود با گوگل لغو شد. می‌توانی دوباره امتحان کنی.",
+    google_existing_account: "قبلاً با این ایمیل حساب ساخته‌ای. با رمز عبورت وارد شو.",
+    google_auth_failed: "ورود با گوگل انجام نشد. دوباره امتحان کن.",
   }[params.get("error") ?? ""];
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -33,14 +33,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         json: Object.fromEntries(form.entries()),
       });
       if (result.needsVerification) {
-        setNotice("Check your inbox for the verification link before logging in.");
+        setNotice("قبل از ورود، پیوند تأیید را در صندوق ایمیلت باز کن.");
         setPending(false);
         return;
       }
       router.replace(next);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : "خطایی رخ داد");
       setPending(false);
     }
   }
@@ -58,31 +58,31 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           <path fill="#FBBC05" d="M6.54 13.94a5.85 5.85 0 0 1 0-3.88V7.53H3.3a9.7 9.7 0 0 0 0 8.94l3.24-2.53Z" />
           <path fill="#EA4335" d="M12 6.04c1.43 0 2.71.49 3.72 1.46l2.79-2.8A9.36 9.36 0 0 0 12 2.3a9.73 9.73 0 0 0-8.7 5.23l3.24 2.53C7.31 7.76 9.46 6.04 12 6.04Z" />
         </svg>
-        Continue with Google
+        ادامه با گوگل
       </a>
       <div className="my-7 flex items-center gap-4 text-xs font-medium text-ink-400">
-        <span className="h-px flex-1 bg-ink-200" />or continue with email<span className="h-px flex-1 bg-ink-200" />
+        <span className="h-px flex-1 bg-ink-200" />یا ادامه با ایمیل<span className="h-px flex-1 bg-ink-200" />
       </div>
       <form onSubmit={onSubmit} className="space-y-4" noValidate={false}>
       {mode === "signup" && (
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-ink-700">Name</span>
-          <Input name="name" autoComplete="name" required maxLength={80} placeholder="Your name" className="h-12 rounded-xl px-4" />
+          <span className="text-sm font-medium text-ink-700">نام</span>
+          <Input name="name" autoComplete="name" required maxLength={80} placeholder="نام شما" className="h-12 rounded-xl px-4" />
         </label>
       )}
       <label className="block space-y-1.5">
-        <span className="text-sm font-medium text-ink-700">Email</span>
+        <span className="text-sm font-medium text-ink-700">ایمیل</span>
         <Input name="email" type="email" autoComplete="email" required placeholder="you@example.com" className="h-12 rounded-xl px-4" />
       </label>
       <label className="block space-y-1.5">
-        <span className="text-sm font-medium text-ink-700">Password</span>
+        <span className="text-sm font-medium text-ink-700">رمز عبور</span>
         <Input
           name="password"
           type="password"
           autoComplete={mode === "login" ? "current-password" : "new-password"}
           required
           minLength={mode === "signup" ? 8 : 1}
-          placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
+          placeholder={mode === "signup" ? "حداقل ۸ کاراکتر" : "رمز عبور شما"}
           className="h-12 rounded-xl px-4"
         />
       </label>
@@ -94,16 +94,16 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       <Button type="submit" size="lg" className="lumio-gradient-btn mt-2 w-full rounded-xl" disabled={pending}>
         {pending && <Spinner />}
-        {mode === "login" ? "Log in" : "Create account"}
+        {mode === "login" ? "ورود" : "ساخت حساب"}
       </Button>
       <p className="text-center text-sm text-ink-500">
-        {mode === "login" ? "New to Lumio? " : "Already have an account? "}
+        {mode === "login" ? "اولین بار است از پوسترساز استفاده می‌کنی؟ " : "حساب کاربری داری؟ "}
         <Link href={`${other}?next=${encodeURIComponent(next)}`} className="font-medium text-brand-700 hover:underline">
-          {mode === "login" ? "Create an account" : "Log in"}
+          {mode === "login" ? "ساخت حساب" : "ورود"}
         </Link>
       </p>
-      {mode === "login" && <p className="text-center text-sm"><Link href="/forgot-password" className="text-brand-700 hover:underline">Forgot password?</Link> · <Link href="/verify-email" className="text-brand-700 hover:underline">Resend verification</Link></p>}
-      {mode === "signup" && <p className="text-center text-sm"><Link href="/verify-email" className="text-brand-700 hover:underline">Resend verification</Link></p>}
+      {mode === "login" && <p className="text-center text-sm"><Link href="/forgot-password" className="text-brand-700 hover:underline">رمز عبورت را فراموش کرده‌ای؟</Link> · <Link href="/verify-email" className="text-brand-700 hover:underline">ارسال دوبارهٔ پیوند تأیید</Link></p>}
+      {mode === "signup" && <p className="text-center text-sm"><Link href="/verify-email" className="text-brand-700 hover:underline">ارسال دوبارهٔ پیوند تأیید</Link></p>}
       </form>
     </div>
   );

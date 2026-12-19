@@ -5,6 +5,6 @@ export const POST = route(async (_request, ctx: RouteContext<"/api/designs/[id]/
   const user = await requireApiUser();
   const { id } = await ctx.params;
   const copy = await duplicateDesign(user.id, id);
-  if (!copy) throw new HttpError(404, "Design not found");
+  if (!copy) throw new HttpError(404, "طرح پیدا نشد");
   return json({ design: { id: copy.id } }, 201);
 });

@@ -39,12 +39,12 @@ function toSummary(row: UploadRow): UploadSummary {
 }
 
 export async function saveUpload(ownerId: string, name: string, bytes: Uint8Array): Promise<UploadSummary> {
-  if (bytes.length === 0) throw new UploadError("File is empty");
-  if (bytes.length > MAX_UPLOAD_BYTES) throw new UploadError("File is larger than 10 MB");
+  if (bytes.length === 0) throw new UploadError("فایل خالی است");
+  if (bytes.length > MAX_UPLOAD_BYTES) throw new UploadError("حجم فایل بیشتر از ۱۰ مگابایت است");
   const mime = sniffImageType(bytes);
-  if (!mime) throw new UploadError("Only PNG, JPEG, WebP and GIF images are supported");
+  if (!mime) throw new UploadError("فرمت‌های مجاز تصویر PNG، JPEG، WebP و GIF هستند");
   const row = await queryOne<{ count: number }>("SELECT count(*)::int AS count FROM uploads WHERE owner_id = $1", [ownerId]);
-  if ((row?.count ?? 0) >= MAX_UPLOADS_PER_USER) throw new UploadError("Upload limit reached. Delete some uploads first.");
+  if ((row?.count ?? 0) >= MAX_UPLOADS_PER_USER) throw new UploadError("ظرفیت بارگذاری پر شده است. ابتدا چند فایل را حذف کن.");
   const size = readImageSize(bytes, mime);
   // Upload ids double as unguessable capability URLs so shared designs can display them.
   const id = generateToken(18);

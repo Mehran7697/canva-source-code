@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { categoryLabel, formatNumber, normalizeSearch } from "@/lib/i18n";
 import Link from "next/link";
-import { Plus, ArrowRight, Sparkles, LayoutTemplate } from "lucide-react";
+import { Plus, ArrowLeft, Sparkles, LayoutTemplate } from "lucide-react";
 import { DesignPreview } from "@/components/design-preview";
 import { TEMPLATES } from "@/lib/design/templates";
 import { SIZE_PRESETS } from "@/lib/design/presets";
@@ -21,11 +22,11 @@ interface LumioTemplatesProps {
 }
 
 const TABS = [
-  { id: "all", label: "All Templates" },
-  { id: "social", label: "Social Media" },
-  { id: "presentations", label: "Presentations" },
-  { id: "print", label: "Posters & Print" },
-  { id: "brand", label: "Marketing & Logos" },
+  { id: "all", label: "همهٔ قالب‌ها" },
+  { id: "social", label: "شبکه‌های اجتماعی" },
+  { id: "presentations", label: "ارائه‌ها" },
+  { id: "print", label: "پوستر و چاپ" },
+  { id: "brand", label: "بازاریابی و نشان" },
 ];
 
 export function LumioTemplates({
@@ -72,9 +73,9 @@ export function LumioTemplates({
 
       // Filter by search query
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesName = template.name.toLowerCase().includes(q);
-        const matchesCategory = template.category.toLowerCase().includes(q);
+        const q = normalizeSearch(searchQuery);
+        const matchesName = normalizeSearch(template.name).includes(q);
+        const matchesCategory = template.category.toLowerCase().includes(q) || normalizeSearch(categoryLabel(template.category)).includes(q);
         const matchesTags = template.tags.some((t) => t.toLowerCase().includes(q));
         return matchesName || matchesCategory || matchesTags;
       }
@@ -92,18 +93,18 @@ export function LumioTemplates({
           <div>
             <div className="inline-flex items-center gap-2 rounded-full bg-lumio-purple-light px-3 py-1 text-xs font-bold text-lumio-purple-dark">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Explore Templates</span>
+              <span>دیدن قالب‌ها</span>
             </div>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-ink-950 sm:text-4xl">
-              Start with a stunning template
+              از یک قالب آماده شروع کن
             </h2>
             <p className="mt-2 text-base text-ink-600 max-w-xl">
-              Every design is completely customizable. Change colors, fonts, shapes, or upload your own images in seconds.
+              رنگ، فونت و شکل‌های قالب را تغییر بده یا عکس خودت را بارگذاری کن.
             </p>
           </div>
 
           {/* Tab selector */}
-          <div className="mt-6 flex w-full items-center gap-2 overflow-x-auto pb-2 no-scrollbar" role="group" aria-label="Template categories">
+          <div className="mt-6 flex w-full flex-wrap items-center gap-2 pb-2" role="group" aria-label="دسته‌بندی قالب‌ها">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
@@ -129,17 +130,17 @@ export function LumioTemplates({
         <div className="mt-10">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-bold uppercase tracking-wider text-ink-500">
-              Create blank design
+              ساخت طرح خالی
             </h3>
-            <span className="text-xs text-ink-400">Custom dimensions & presets</span>
+            <span className="text-xs text-ink-400">اندازهٔ دلخواه و اندازه‌های آماده</span>
           </div>
 
-          <div className="flex gap-3 overflow-x-auto px-0.5 pb-3 no-scrollbar md:grid md:grid-cols-6 md:overflow-visible md:pb-0">
+          <div className="grid grid-cols-2 gap-3 px-0.5 pb-3 sm:grid-cols-3 lg:grid-cols-6">
             {SIZE_PRESETS.slice(0, 6).map((preset) => (
               <Link
                 key={preset.id}
                 href={`/dashboard`}
-                className="group flex min-h-30 min-w-36 flex-col items-center justify-center rounded-2xl bg-white p-3 ring-1 ring-ink-200/80 transition-all hover:-translate-y-1 hover:shadow-lumio-landing-hover hover:ring-lumio-purple/50 md:min-w-0 md:p-4"
+                className="group flex min-h-30 min-w-0 flex-col items-center justify-center rounded-2xl bg-white p-3 ring-1 ring-ink-200/80 transition-all hover:-translate-y-1 hover:shadow-lumio-landing-hover hover:ring-lumio-purple/50 md:p-4"
               >
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink-50 text-ink-600 group-hover:bg-lumio-purple-light group-hover:text-lumio-purple transition-colors">
                   <Plus className="h-5 w-5" />
@@ -148,7 +149,7 @@ export function LumioTemplates({
                   {preset.name}
                 </span>
                 <span className="mt-0.5 text-[11px] text-ink-400">
-                  {preset.width} × {preset.height} px
+                  {preset.width} × {preset.height} پیکسل
                 </span>
               </Link>
             ))}
@@ -159,14 +160,14 @@ export function LumioTemplates({
         {searchQuery && (
           <div className="mt-8 flex flex-col items-start gap-2 rounded-xl bg-brand-50/70 p-3 ring-1 ring-brand-200 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm text-brand-900">
-              Showing templates matching: <strong className="font-semibold">&quot;{searchQuery}&quot;</strong> ({filteredTemplates.length} found)
+              قالب‌های مطابق با <strong className="font-semibold">&quot;{searchQuery}&quot;</strong> ({formatNumber(filteredTemplates.length)} قالب پیدا شد)
             </span>
             <button
               type="button"
               onClick={() => setSearchQuery("")}
               className="text-xs font-bold text-brand-700 hover:underline"
             >
-              Clear search filter
+              پاک کردن جست‌وجو
             </button>
           </div>
         )}
@@ -176,8 +177,8 @@ export function LumioTemplates({
           {filteredTemplates.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl bg-white py-16 text-center ring-1 ring-ink-100">
               <LayoutTemplate className="h-12 w-12 text-ink-300" />
-              <h4 className="mt-4 text-base font-semibold text-ink-900">No templates found for this criteria</h4>
-              <p className="mt-1 text-sm text-ink-500">Try adjusting your search terms or browse all categories.</p>
+              <h4 className="mt-4 text-base font-semibold text-ink-900">قالبی با این مشخصات پیدا نشد</h4>
+              <p className="mt-1 text-sm text-ink-500">عبارت دیگری جست‌وجو کن یا همهٔ دسته‌ها را ببین.</p>
               <button
                 type="button"
                 onClick={() => {
@@ -187,7 +188,7 @@ export function LumioTemplates({
                 }}
                 className="lumio-gradient-btn mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold"
               >
-                Reset filters
+                پاک کردن فیلترها
               </button>
             </div>
           ) : (
@@ -218,7 +219,7 @@ export function LumioTemplates({
                       </div>
 
                       <div className="pointer-events-none absolute inset-0 hidden items-center justify-center bg-ink-950/40 p-4 opacity-0 backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100 sm:flex">
-                        <span className="lumio-gradient-btn inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold shadow-lg">Customize <ArrowRight className="h-3.5 w-3.5" /></span>
+                        <span className="lumio-gradient-btn inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold shadow-lg">شخصی‌سازی <ArrowLeft className="h-3.5 w-3.5" /></span>
                       </div>
                     </div>
 
@@ -227,7 +228,7 @@ export function LumioTemplates({
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="max-w-full truncate rounded-md bg-ink-100 px-2 py-0.5 text-[11px] font-semibold text-ink-700">
-                            {template.category}
+                            {categoryLabel(template.category)}
                           </span>
                           <span className="hidden text-[11px] text-ink-400 sm:inline">
                             {template.width} × {template.height}
@@ -246,7 +247,7 @@ export function LumioTemplates({
                             </span>
                           ))}
                         </div>
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-lumio-purple">Use template <ArrowRight className="h-3 w-3" /></span>
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-lumio-purple">استفاده از قالب <ArrowLeft className="h-3 w-3" /></span>
                       </div>
                     </div>
                   </Link>
@@ -256,7 +257,7 @@ export function LumioTemplates({
           )}
           {!showAll && !searchQuery.trim() && currentTab === "all" && filteredTemplates.length > visibleTemplates.length && (
             <button type="button" onClick={() => setShowAll(true)} className="mx-auto mt-8 flex min-h-11 items-center rounded-full border border-ink-200 bg-white px-6 text-sm font-semibold text-ink-900 transition-colors hover:border-lumio-purple hover:text-lumio-purple">
-              Show all {filteredTemplates.length} templates
+              نمایش همهٔ {formatNumber(filteredTemplates.length)} قالب‌ها
             </button>
           )}
         </div>

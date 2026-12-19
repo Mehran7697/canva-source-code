@@ -44,7 +44,7 @@ export function Dialog({
             <h2 id="dialog-title" className="text-lg font-semibold">
               {title}
             </h2>
-            <button type="button" onClick={onClose} className="rounded-md p-1 text-ink-500 hover:bg-ink-100" aria-label="Close">
+            <button type="button" onClick={onClose} className="rounded-md p-1 text-ink-500 hover:bg-ink-100" aria-label="بستن">
               <X size={18} />
             </button>
           </div>

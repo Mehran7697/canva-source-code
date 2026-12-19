@@ -2,17 +2,17 @@ import { z } from "zod";
 import { designDocSchema } from "@/lib/design/types";
 import { FONTS, type FontFamily } from "@/lib/design/fonts";
 
-export const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email").max(254);
+export const emailSchema = z.string().trim().toLowerCase().email("یک ایمیل معتبر وارد کن").max(254);
 
 export const signupSchema = z.object({
-  name: z.string().trim().min(1, "Enter your name").max(80),
+  name: z.string().trim().min(1, "نامت را وارد کن").max(80),
   email: emailSchema,
-  password: z.string().min(8, "Password must be at least 8 characters").max(200),
+  password: z.string().min(8, "رمز عبور باید دست‌کم ۸ کاراکتر باشد").max(200),
 });
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, "Enter your password").max(200),
+  password: z.string().min(1, "رمز عبورت را وارد کن").max(200),
 });
 
 export const emailRequestSchema = z.object({ email: emailSchema, purpose: z.enum(["verify", "reset"]) });
@@ -27,7 +27,7 @@ export const titleSchema = z.string().trim().min(1).max(120);
 export const thumbnailSchema = z
   .string()
   .max(400_000)
-  .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Invalid thumbnail");
+  .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "تصویر بندانگشتی معتبر نیست");
 
 export const createDesignSchema = z.object({
   title: titleSchema.optional(),

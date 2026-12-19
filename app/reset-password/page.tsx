@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { AccountAction } from "@/components/auth/account-action";
 import { AuthShell } from "@/components/auth/auth-shell";
 
-export const metadata: Metadata = { title: "Reset password" };
+export const metadata: Metadata = { title: "بازنشانی رمز عبور" };
 
 export default function ResetPasswordPage() {
-  return <AuthShell title="Reset your password" subtitle="Choose a new password for your account."><Suspense><AccountAction purpose="reset" /></Suspense></AuthShell>;
+  return <AuthShell title="رمز عبورت را بازنشانی کن" subtitle="یک رمز جدید برای حسابت انتخاب کن."><Suspense><AccountAction purpose="reset" /></Suspense></AuthShell>;
 }

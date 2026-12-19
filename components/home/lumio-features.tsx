@@ -5,34 +5,34 @@ import { Check, Sparkles } from "lucide-react";
 
 const FEATURES = [
   {
-    title: "Create and resize",
-    description: "Start from a template or blank page and adapt it for another format.",
-    items: ["20 searchable templates", "12 size presets", "One-click resize with undo"],
+    title: "ساخت و تغییر اندازه",
+    description: "از قالب یا صفحهٔ خالی شروع کن و اندازه را متناسب با کاربردت تغییر بده.",
+    items: ["20 searchable templates", "12 size presets", "تغییر اندازه با امکان بازگشت"],
   },
   {
-    title: "Make it yours",
-    description: "Reuse your brand and edit images on the canvas.",
-    items: ["Brand Kit colors, font and logo", "Photo crop and filters", "Optional background removal"],
+    title: "شخصی‌سازی طرح",
+    description: "از هویت بصری برند استفاده کن و تصاویر را روی بوم ویرایش کن.",
+    items: ["رنگ، فونت و نشان برند", "برش و فیلتر تصویر", "حذف پس‌زمینهٔ تصویر"],
   },
   {
-    title: "Stay organized",
-    description: "Find and recover the designs that matter.",
-    items: ["Folders, favourites and trash", "Automatic saves and versions", "Email verification and reset with SMTP"],
+    title: "مدیریت طرح‌ها",
+    description: "طرح‌هایت را پیدا یا بازیابی کن.",
+    items: ["Folders, favourites and trash", "ذخیرهٔ خودکار و مدیریت نسخه‌ها", "تأیید ایمیل و بازنشانی رمز"],
   },
   {
-    title: "Get feedback",
-    description: "Share a view-only link and collect comments on each page.",
-    items: ["Page-specific comments", "Revocable share links", "PNG, JPG, SVG and PDF exports"],
+    title: "دریافت بازخورد",
+    description: "پیوند فقط برای مشاهده بساز و برای هر صفحه نظر بگیر.",
+    items: ["نظر برای هر صفحه", "پیوندهای قابل غیرفعال‌سازی", "PNG, JPG, SVG and PDF exports"],
   },
   {
-    title: "Work with a team",
-    description: "Keep shared designs in a team workspace.",
-    items: ["Editor and viewer roles", "See active editors", "Saved changes update within seconds"],
+    title: "طراحی تیمی",
+    description: "طرح‌های مشترک را در یک فضای کاری نگه دار.",
+    items: ["دسترسی ویرایشگر و ناظر", "نمایش ویرایشگران فعال", "به‌روزرسانی سریع طرح‌های ذخیره‌شده"],
   },
   {
-    title: "Try AI Studio",
-    description: "Connect your own provider key to generate content.",
-    items: ["Editable copy and layout ideas", "AI image generation", "Server-side keys and usage limits"],
+    title: "استودیوی هوش مصنوعی",
+    description: "برای تولید محتوا، کلید سرویس هوش مصنوعی خودت را وارد کن.",
+    items: ["پیشنهاد متن و چیدمانِ قابل‌ویرایش", "AI image generation", "کلید سمت سرور و محدودیت مصرف"],
   },
 ];
 
@@ -43,13 +43,13 @@ export function LumioFeatures() {
         <div className="text-center max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-2 rounded-full bg-lumio-purple-light px-3.5 py-1 text-xs font-bold text-lumio-purple">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>What you can do with Lumio</span>
+            <span>امکانات پوسترساز</span>
           </div>
           <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-ink-950 sm:text-5xl">
-            From first idea to <span className="lumio-gradient-text">finished design</span>
+            از ایده تا <span className="lumio-gradient-text">طرح نهایی</span>
           </h2>
           <p className="mt-4 text-base sm:text-lg text-ink-600">
-            Create, edit, export, and share from your browser.
+            در مرورگر طرح بساز، ویرایش کن، خروجی بگیر و به اشتراک بگذار.
           </p>
         </div>
 
@@ -84,7 +84,7 @@ export function LumioFeatures() {
                       : "border border-ink-300 text-ink-900 transition-colors hover:bg-ink-50"
                   }`}
                 >
-                  Start designing
+                  شروع طراحی
                 </Link>
               </div>
             </div>

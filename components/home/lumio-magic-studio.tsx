@@ -9,7 +9,7 @@ import {
   PenTool,
   RefreshCw,
   Layers,
-  ArrowRight,
+  ArrowLeft,
   CheckCircle2,
 } from "lucide-react";
 
@@ -48,7 +48,7 @@ const MAGIC_FEATURES: MagicFeature[] = [
     tagline: "Create an image from a prompt",
     icon: ImageIcon,
     description:
-      "Describe the image you need. With your server's OpenAI key, Lumio generates an asset and adds it to your design.",
+      "Describe the image you need. With your server's OpenAI key, PosterMaker generates an asset and adds it to your design.",
     bullets: [
       "Generate a 1024 × 1024 image",
       "Save the asset with your uploads",
@@ -80,7 +80,7 @@ const MAGIC_FEATURES: MagicFeature[] = [
     tagline: "Resize a design for another format",
     icon: RefreshCw,
     description:
-      "Choose a size preset or enter custom dimensions. Lumio scales the objects on each page to fit the new canvas size.",
+      "Choose a size preset or enter custom dimensions. PosterMaker scales the objects on each page to fit the new canvas size.",
     bullets: [
       "Choose from 12 size presets",
       "Scale page objects with the canvas",
@@ -99,11 +99,11 @@ export function LumioMagicStudio() {
     <section id="magic-studio" className="scroll-mt-24 py-20 lg:py-28 relative overflow-hidden bg-ink-950 text-white">
       {/* Background glowing auras */}
       <div
-        className="pointer-events-none absolute -top-40 -right-40 h-[600px] w-[600px] rounded-full bg-lumio-purple/30 blur-[130px]"
+        className="pointer-events-none absolute -top-40 -end-40 h-[600px] w-[600px] rounded-full bg-lumio-purple/30 blur-[130px]"
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute -bottom-40 -left-40 h-[600px] w-[600px] rounded-full bg-lumio-teal/25 blur-[130px]"
+        className="pointer-events-none absolute -bottom-40 -start-40 h-[600px] w-[600px] rounded-full bg-lumio-teal/25 blur-[130px]"
         aria-hidden="true"
       />
 
@@ -191,7 +191,7 @@ export function LumioMagicStudio() {
                   className="lumio-gradient-btn inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold shadow-md"
                 >
                   <span>Experience Magic Studio</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowLeft className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/dashboard"
@@ -207,7 +207,7 @@ export function LumioMagicStudio() {
               <div className="relative rounded-2xl overflow-hidden border border-white/20 bg-gradient-to-br from-ink-900 to-ink-950 p-6 shadow-2xl">
                 {/* Glow pill */}
                 <div
-                  className={`absolute -top-20 -right-20 h-56 w-56 rounded-full bg-gradient-to-br ${selectedFeature.gradient} opacity-30 blur-2xl`}
+                  className={`absolute -top-20 -end-20 h-56 w-56 rounded-full bg-gradient-to-br ${selectedFeature.gradient} opacity-30 blur-2xl`}
                 />
 
                 {/* Prompt bar simulator */}
@@ -218,7 +218,7 @@ export function LumioMagicStudio() {
                   </div>
                   <div className="rounded-lg bg-black/40 px-3 py-2 text-sm text-ink-200 font-mono flex items-center justify-between">
                     <span className="line-clamp-1">&ldquo;{selectedFeature.mockupPrompt}&rdquo;</span>
-                    <span className="shrink-0 rounded bg-lumio-purple px-1.5 py-0.5 text-[10px] font-bold text-white uppercase ml-2">
+                    <span className="shrink-0 rounded bg-lumio-purple px-1.5 py-0.5 text-[10px] font-bold text-white uppercase ms-2">
                       Generate
                     </span>
                   </div>

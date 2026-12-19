@@ -6,6 +6,6 @@ type Ctx = RouteContext<"/api/folders/[id]">;
 export const DELETE = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
-  if (!(await deleteFolder(user.id, id))) throw new HttpError(404, "Folder not found");
+  if (!(await deleteFolder(user.id, id))) throw new HttpError(404, "پوشه پیدا نشد");
   return json({ ok: true });
 });

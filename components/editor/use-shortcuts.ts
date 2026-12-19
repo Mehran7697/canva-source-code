@@ -89,7 +89,7 @@ export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): v
       if (e.key === "?") return run(() => h.showShortcuts());
       if (e.key === "PageDown") return run(() => engine.gotoPage(engine.activeIndex + 1));
       if (e.key === "PageUp") return run(() => engine.gotoPage(engine.activeIndex - 1));
-      if (e.key.startsWith("Arrow") && engine.getState().selection) {
+      if (e.key.startsWith("پیکان") && engine.getState().selection) {
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
         const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;

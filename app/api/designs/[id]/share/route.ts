@@ -7,13 +7,13 @@ export const POST = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
   const token = await enableSharing(user.id, id);
-  if (!token) throw new HttpError(404, "Design not found");
+  if (!token) throw new HttpError(404, "طرح پیدا نشد");
   return json({ token, path: `/s/${token}` });
 });
 
 export const DELETE = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
-  if (!(await disableSharing(user.id, id))) throw new HttpError(404, "Design not found");
+  if (!(await disableSharing(user.id, id))) throw new HttpError(404, "طرح پیدا نشد");
   return json({ ok: true });
 });

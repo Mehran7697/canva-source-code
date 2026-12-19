@@ -13,10 +13,10 @@ import { exportDesign, exportPortableProject, type ExportFormat } from "./export
 import { HealthReport } from "./health-report";
 
 const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
-  { id: "png", label: "PNG", hint: "Best for images with text or transparency" },
-  { id: "jpeg", label: "JPG", hint: "Smaller files, great for photos" },
-  { id: "svg", label: "SVG", hint: "Vector file for the current selection of pages" },
-  { id: "pdf", label: "PDF", hint: "Multi-page document for print or sharing" },
+  { id: "png", label: "PNG", hint: "مناسب طرح‌های متنی یا تصاویر شفاف" },
+  { id: "jpeg", label: "JPG", hint: "حجم کمتر، مناسب عکس" },
+  { id: "svg", label: "SVG", hint: "خروجی برداری از صفحه‌های انتخاب‌شده" },
+  { id: "pdf", label: "PDF", hint: "سند چندصفحه‌ای برای چاپ یا اشتراک‌گذاری" },
 ];
 
 export function DownloadDialog({ open, onClose, title }: { open: boolean; onClose: () => void; title: string }) {
@@ -35,19 +35,19 @@ export function DownloadDialog({ open, onClose, title }: { open: boolean; onClos
     try {
       const pages = which === "all" ? state.pages.map((_, i) => i) : [state.activePage];
       await exportDesign(engine.toDoc(), title, { format, scale: format === "svg" ? 1 : scale, pages, transparent, quality });
-      notify("Download started");
+      notify("دانلود شروع شد");
       onClose();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Export failed", "error");
+      notify(err instanceof Error ? err.message : "خروجی آماده نشد", "error");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Download">
+    <Dialog open={open} onClose={onClose} title="دانلود">
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-ink-700">File type</legend>
+        <legend className="mb-2 text-sm font-medium text-ink-700">نوع فایل</legend>
         <div className="grid grid-cols-2 gap-2">
           {FORMATS.map((f) => (
             <label key={f.id} className={`cursor-pointer rounded-xl p-3 ring-1 ${format === f.id ? "bg-brand-50 ring-2 ring-brand-600" : "ring-ink-200 hover:bg-ink-50"}`}>
@@ -61,37 +61,37 @@ export function DownloadDialog({ open, onClose, title }: { open: boolean; onClos
       {format !== "svg" && (
         <label className="mt-5 block text-sm font-medium text-ink-700">
           <span className="flex justify-between">
-            Size <span className="font-normal tabular-nums text-ink-500">{Math.round(state.width * scale)} × {Math.round(state.height * scale)} px</span>
+            اندازه <span className="font-normal tabular-nums text-ink-500">{Math.round(state.width * scale)} × {Math.round(state.height * scale)} پیکسل</span>
           </span>
-          <input type="range" min={0.5} max={maxScale} step={0.5} value={scale} onChange={(e) => setScale(Number(e.target.value))} className="mt-2 w-full accent-brand-600" aria-label="Export scale" />
+          <input type="range" dir="ltr" min={0.5} max={maxScale} step={0.5} value={scale} onChange={(e) => setScale(Number(e.target.value))} className="mt-2 w-full accent-brand-600" aria-label="مقیاس خروجی" />
         </label>
       )}
       {format === "jpeg" && (
         <label className="mt-4 block text-sm font-medium text-ink-700">
           <span className="flex justify-between">
-            Quality <span className="font-normal tabular-nums text-ink-500">{Math.round(quality * 100)}%</span>
+            کیفیت <span className="font-normal tabular-nums text-ink-500">{Math.round(quality * 100)}%</span>
           </span>
-          <input type="range" min={0.4} max={1} step={0.05} value={quality} onChange={(e) => setQuality(Number(e.target.value))} className="mt-2 w-full accent-brand-600" aria-label="JPEG quality" />
+          <input type="range" dir="ltr" min={0.4} max={1} step={0.05} value={quality} onChange={(e) => setQuality(Number(e.target.value))} className="mt-2 w-full accent-brand-600" aria-label="کیفیت JPEG" />
         </label>
       )}
       {format === "png" && (
         <label className="mt-4 flex items-center gap-2 text-sm text-ink-700">
           <input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} className="accent-brand-600" />
-          Transparent background
+          پس‌زمینهٔ شفاف
         </label>
       )}
       {state.pages.length > 1 && (
         <label className="mt-4 block text-sm font-medium text-ink-700">
-          Pages
+          صفحه‌ها
           <select value={which} onChange={(e) => setWhich(e.target.value as "all" | "current")} className="mt-1.5 h-10 w-full rounded-lg border border-ink-200 bg-white px-3 text-sm font-normal">
-            <option value="all">All pages ({state.pages.length})</option>
-            <option value="current">Current page ({state.activePage + 1})</option>
+            <option value="all">همهٔ صفحه‌ها ({state.pages.length})</option>
+            <option value="current">صفحهٔ فعلی ({state.activePage + 1})</option>
           </select>
         </label>
       )}
       {open && <HealthReport currentOnly={which === "current"} scale={format === "svg" ? 1 : scale} transparent={transparent && format === "png"} onReadyChange={setHealthReady} />}
       <Button className="mt-6 w-full" size="lg" onClick={run} disabled={busy || !healthReady}>
-        {busy && <Spinner />} Download
+        {busy && <Spinner />} دانلود
       </Button>
       <Button
         className="mt-2 w-full"
@@ -100,23 +100,30 @@ export function DownloadDialog({ open, onClose, title }: { open: boolean; onClos
           setBusy(true);
           try {
             await exportPortableProject(engine.toDoc(), title);
-            notify("Editable project download started");
+            notify("دانلود پروژهٔ قابل‌ویرایش شروع شد");
             onClose();
           } catch (err) {
-            notify(err instanceof Error ? err.message : "Project export failed", "error");
+            notify(err instanceof Error ? err.message : "خروجی پروژه آماده نشد", "error");
           } finally {
             setBusy(false);
           }
         }}
         disabled={busy}
       >
-        {busy && <Spinner />} Save editable Lumio project (.lumio)
+        {busy && <Spinner />} دانلود پروژهٔ قابل‌ویرایش پوسترساز (.postermaker)
       </Button>
     </Dialog>
   );
 }
 
-export function ShareDialog({ open, onClose, initialToken }: { open: boolean; onClose: () => void; initialToken: string | null }) {
+export function ShareDialog({ open, onClose, initialToken, hasPosterFields, responsivePoster, posterPresentation }: {
+  open: boolean;
+  onClose: () => void;
+  initialToken: string | null;
+  hasPosterFields: boolean;
+  responsivePoster: boolean;
+  posterPresentation: boolean;
+}) {
   const { designId, notify } = useEditor();
   const [token, setToken] = useState<string | null>(initialToken);
   const [busy, setBusy] = useState(false);
@@ -128,7 +135,7 @@ export function ShareDialog({ open, onClose, initialToken }: { open: boolean; on
     try {
       setToken((await api<{ token: string }>(`/api/designs/${designId}/share`, { method: "POST" })).token);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not create link", "error");
+      notify(err instanceof Error ? err.message : "پیوند ساخته نشد", "error");
     } finally {
       setBusy(false);
     }
@@ -139,21 +146,24 @@ export function ShareDialog({ open, onClose, initialToken }: { open: boolean; on
     try {
       await api(`/api/designs/${designId}/share`, { method: "DELETE" });
       setToken(null);
-      notify("Link turned off. The old link no longer works.");
+      notify("پیوند غیرفعال شد.");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not turn off link", "error");
+      notify(err instanceof Error ? err.message : "پیوند غیرفعال نشد", "error");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Share">
+    <Dialog open={open} onClose={onClose} title="اشتراک‌گذاری">
       {token ? (
         <div>
-          <p className="text-sm text-ink-500">Anyone with this link can view the design and make their own copy. They can&apos;t edit yours.</p>
+          <p className="text-sm text-ink-500">{responsivePoster
+            ? "این پیوند پوستر و تعامل‌های آن را در موبایل تمام‌صفحه باز می‌کند."
+            : posterPresentation ? "این پیوند فقط خود پوستر و دکمه‌های روی آن را نمایش می‌دهد."
+            : "افرادی که این پیوند را دارند می‌توانند طرح را ببینند و برای خودشان کپی بسازند."}</p>
           <div className="mt-4 flex gap-2">
-            <Input readOnly value={url} aria-label="Share link" onFocus={(e) => e.target.select()} />
+            <Input readOnly value={url} aria-label="پیوند اشتراک‌گذاری" onFocus={(e) => e.target.select()} />
             <Button
               variant="secondary"
               onClick={async () => {
@@ -162,18 +172,24 @@ export function ShareDialog({ open, onClose, initialToken }: { open: boolean; on
                 setTimeout(() => setCopied(false), 1500);
               }}
             >
-              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Copied" : "Copy"}
+              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "کپی شد" : "Copy"}
             </Button>
           </div>
+          {hasPosterFields && (
+            <label className="mt-4 block text-sm font-medium">
+              پیوند فرم شرکت‌کنندگان
+              <Input className="mt-1" readOnly value={`${url}/create`} onFocus={(event) => event.target.select()} />
+            </label>
+          )}
           <Button variant="ghost" className="mt-4 text-danger-600" onClick={disable} disabled={busy}>
-            <Link2Off size={16} /> Turn off link
+            <Link2Off size={16} /> غیرفعال کردن پیوند
           </Button>
         </div>
       ) : (
         <div>
-          <p className="text-sm text-ink-500">Create a view-only link. You can turn it off at any time.</p>
+          <p className="text-sm text-ink-500">پیوند فقط برای مشاهده بساز. هر زمان خواستی می‌توانی آن را غیرفعال کنی.</p>
           <Button className="mt-5 w-full" onClick={enable} disabled={busy}>
-            {busy ? <Spinner /> : <Link2 size={16} />} Create view-only link
+            {busy ? <Spinner /> : <Link2 size={16} />} ساخت پیوند مشاهده
           </Button>
         </div>
       )}
@@ -196,8 +212,8 @@ export function ResizeDialog({ open, onClose }: { open: boolean; onClose: () => 
   }
   const valid = [w, h].every((v) => Number.isInteger(Number(v)) && Number(v) >= MIN_DIMENSION && Number(v) <= MAX_DIMENSION);
   return (
-    <Dialog open={open} onClose={onClose} title="Resize design">
-      <p className="text-sm text-ink-500">Choose a preset to resize in one click, or enter a custom size below. Content on every page is scaled to fit; you can undo this.</p>
+    <Dialog open={open} onClose={onClose} title="تغییر اندازهٔ طرح">
+      <p className="text-sm text-ink-500">یک اندازهٔ آماده انتخاب کن یا ابعاد دلخواهت را وارد کن. اندازهٔ محتوای همهٔ صفحه‌ها متناسب با بوم تغییر می‌کند و امکان بازگردانی داری.</p>
       <div className="mt-4 flex flex-wrap gap-1.5">
         {SIZE_PRESETS.map((p) => (
           <button
@@ -215,15 +231,15 @@ export function ResizeDialog({ open, onClose }: { open: boolean; onClose: () => 
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <label className="space-y-1.5 text-sm font-medium text-ink-700">
-          Width (px)
+          عرض (پیکسل)
           <Input type="number" value={w} onChange={(e) => setW(e.target.value)} min={MIN_DIMENSION} max={MAX_DIMENSION} />
         </label>
         <label className="space-y-1.5 text-sm font-medium text-ink-700">
-          Height (px)
+          ارتفاع (پیکسل)
           <Input type="number" value={h} onChange={(e) => setH(e.target.value)} min={MIN_DIMENSION} max={MAX_DIMENSION} />
         </label>
       </div>
-      {!valid && <p className="mt-2 text-sm text-danger-600">Enter whole numbers between {MIN_DIMENSION} and {MAX_DIMENSION}.</p>}
+      {!valid && <p className="mt-2 text-sm text-danger-600">عدد صحیحی بین {MIN_DIMENSION} و {MAX_DIMENSION}.</p>}
       <Button
         className="mt-6 w-full"
         disabled={!valid}
@@ -232,44 +248,44 @@ export function ResizeDialog({ open, onClose }: { open: boolean; onClose: () => 
           onClose();
         }}
       >
-        Resize
+        تغییر اندازه
       </Button>
     </Dialog>
   );
 }
 
 export const SHORTCUTS: [string, string][] = [
-  ["Undo / Redo", "Ctrl Z · Ctrl Shift Z (or Ctrl Y)"],
-  ["Copy / Cut / Paste", "Ctrl C · Ctrl X · Ctrl V"],
-  ["Duplicate", "Ctrl D"],
-  ["Delete", "Delete or Backspace"],
-  ["Select all / Deselect", "Ctrl A · Esc"],
-  ["Group / Ungroup", "Ctrl G · Ctrl Shift G"],
-  ["Lock / Unlock", "Ctrl Shift L"],
-  ["Bring forward / Send backward", "Ctrl ] · Ctrl ["],
-  ["Bring to front / Send to back", "Ctrl Shift ] · Ctrl Shift ["],
-  ["Nudge", "Arrow keys (Shift for 10px)"],
-  ["Add text / rectangle / circle / line", "T · R · C · L"],
-  ["Bold / Italic / Underline (text)", "Ctrl B · Ctrl I · Ctrl U"],
-  ["Zoom in / out / fit", "Ctrl = · Ctrl - · Ctrl 0  (or Ctrl + scroll)"],
-  ["Pan", "Hold Space and drag, or scroll"],
-  ["Save now", "Ctrl S"],
-  ["Previous / next page", "Page Up · Page Down"],
-  ["Show shortcuts", "?"],
+  ["بازگردانی / انجام دوباره", "Ctrl Z · Ctrl Shift Z (or Ctrl Y)"],
+  ["کپی / برش / چسباندن", "Ctrl C · Ctrl X · Ctrl V"],
+  ["ساخت کپی", "Ctrl D"],
+  ["حذف", "Delete یا Backspace"],
+  ["انتخاب همه / لغو انتخاب", "Ctrl A · Esc"],
+  ["گروه‌بندی / باز کردن گروه", "Ctrl G · Ctrl Shift G"],
+  ["قفل کردن / باز کردن قفل", "Ctrl Shift L"],
+  ["یک لایه جلو / عقب", "Ctrl ] · Ctrl ["],
+  ["جلوترین / عقب‌ترین لایه", "Ctrl Shift ] · Ctrl Shift ["],
+  ["جابه‌جایی دقیق", "کلیدهای جهت‌دار (Shift برای ۱۰ پیکسل)"],
+  ["افزودن متن / مستطیل / دایره / خط", "T · R · C · L"],
+  ["ضخیم / مورب / زیرخط (متن)", "Ctrl B · Ctrl I · Ctrl U"],
+  ["بزرگ‌نمایی / کوچک‌نمایی / اندازهٔ صفحه", "Ctrl = · Ctrl - · Ctrl 0  (or Ctrl + scroll)"],
+  ["حرکت بوم", "Space را نگه دار و بکش یا اسکرول کن"],
+  ["ذخیره", "Ctrl S"],
+  ["صفحهٔ قبلی / بعدی", "Page Up · Page Down"],
+  ["نمایش میان‌برها", "?"],
 ];
 
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={open} onClose={onClose} title="Keyboard shortcuts" width="max-w-lg">
+    <Dialog open={open} onClose={onClose} title="میان‌برهای صفحه‌کلید" width="max-w-lg">
       <dl className="divide-y divide-ink-100 text-sm">
         {SHORTCUTS.map(([action, keys]) => (
           <div key={action} className="flex justify-between gap-4 py-2">
             <dt className="text-ink-700">{action}</dt>
-            <dd className="text-right font-mono text-xs text-ink-500">{keys}</dd>
+            <dd dir="auto" className="text-end font-mono text-xs text-ink-500">{keys}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-xs text-ink-400">On macOS use ⌘ instead of Ctrl.</p>
+      <p className="mt-3 text-xs text-ink-400">در macOS به‌جای Ctrl از ⌘ استفاده کن.</p>
     </Dialog>
   );
 }

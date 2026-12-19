@@ -4,7 +4,7 @@ import { Dashboard } from "@/components/dashboard/dashboard";
 import { Spinner } from "@/components/ui/input";
 import { requirePageUser } from "@/lib/server/session";
 
-export const metadata: Metadata = { title: "Home" };
+export const metadata: Metadata = { title: "خانه" };
 
 export default function DashboardPage() {
   return (

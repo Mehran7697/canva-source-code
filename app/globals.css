@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+
+
+
+
+
+
 @theme {
   --color-ink-950: #0f0d1a;
   --color-ink-900: #1b1830;
@@ -18,8 +24,8 @@
   --color-brand-700: #6425d0;
   --color-coral-500: #ff6b57;
   --color-danger-600: #dc2626;
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
   --color-lumio-teal: #00c4cc;
   --color-lumio-teal-dark: #007d85;
   --color-lumio-teal-light: #e6fbfc;
@@ -175,6 +181,11 @@ body {
   font-family: var(--font-sans);
 }
 
+input:is([type="email"], [type="password"], [type="url"], [type="number"], [type="tel"]) {
+  direction: ltr;
+  text-align: left;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -206,4 +217,25 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The viewport follows the phone; the artwork keeps its design ratio. */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .poster-presentation {
+    height: 100dvh;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    place-items: center;
+    background: var(--poster-surround, white);
+  }
+}
+
+/* The phone viewport belongs to the poster, not to a frame around it. */
+.poster-presentation { background: var(--poster-surround); }
+.poster-presentation-form { max-width: calc(100dvh * var(--poster-ratio)); }
+.poster-frame .poster-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1050px) {
+  .poster-responsive .poster-presentation-form { max-width: none; }
+  .poster-responsive .poster-frame { width: 100%; height: 100dvh; }
 }

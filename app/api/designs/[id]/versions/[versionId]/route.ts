@@ -5,6 +5,6 @@ export const GET = route(async (_request, ctx: RouteContext<"/api/designs/[id]/v
   const user = await requireApiUser();
   const { id, versionId } = await ctx.params;
   const doc = await getVersionDoc(user.id, id, versionId);
-  if (!doc) throw new HttpError(404, "Version not found");
+  if (!doc) throw new HttpError(404, "نسخه پیدا نشد");
   return json({ doc });
 });

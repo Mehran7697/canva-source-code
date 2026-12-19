@@ -6,6 +6,6 @@ type Ctx = RouteContext<"/api/workspaces/[id]/members/[userId]">;
 export const DELETE = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id, userId } = await ctx.params;
-  if (!await removeMember(user.id, id, userId)) throw new HttpError(403, "Cannot remove this member");
+  if (!await removeMember(user.id, id, userId)) throw new HttpError(403, "این عضو قابل حذف نیست");
   return json({ ok: true });
 });

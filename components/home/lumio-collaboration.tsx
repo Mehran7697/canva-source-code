@@ -9,7 +9,7 @@ import {
   Palette,
   FolderTree,
   MousePointer,
-  ArrowRight,
+  ArrowLeft,
 } from "lucide-react";
 
 export function LumioCollaboration() {
@@ -81,7 +81,7 @@ export function LumioCollaboration() {
                 className="lumio-gradient-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold shadow-md"
               >
                 <span>Create a free team workspace</span>
-                <ArrowRight className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4" />
               </Link>
             </div>
           </div>
@@ -95,7 +95,7 @@ export function LumioCollaboration() {
                   <div className="h-3 w-3 rounded-full bg-rose-400" />
                   <div className="h-3 w-3 rounded-full bg-amber-400" />
                   <div className="h-3 w-3 rounded-full bg-emerald-400" />
-                  <span className="ml-2 text-xs font-semibold text-ink-600">Product Launch Deck 2026</span>
+                  <span className="ms-2 text-xs font-semibold text-ink-600">Product Launch Deck 2026</span>
                 </div>
                 {/* Active user avatars */}
                 <div className="flex items-center -space-x-2">
@@ -108,7 +108,7 @@ export function LumioCollaboration() {
                   <div className="flex h-7 w-7 items-center justify-center rounded-full bg-lumio-pink text-[10px] font-bold text-white ring-2 ring-white">
                     SJ
                   </div>
-                  <span className="ml-2 text-xs font-bold text-ink-400">+4</span>
+                  <span className="ms-2 text-xs font-bold text-ink-400">+4</span>
                 </div>
               </div>
 
@@ -128,7 +128,7 @@ export function LumioCollaboration() {
                 </div>
 
                 {/* Simulated Live Cursor 1 */}
-                <div className="absolute top-1/3 right-1/4 animate-float-subtle">
+                <div className="absolute top-1/3 end-1/4 animate-float-subtle">
                   <div className="flex items-center gap-1.5">
                     <MousePointer className="h-4 w-4 fill-lumio-purple text-lumio-purple drop-shadow" />
                     <span className="rounded-md bg-lumio-purple px-2 py-0.5 text-[10px] font-bold text-white shadow-md">
@@ -138,7 +138,7 @@ export function LumioCollaboration() {
                 </div>
 
                 {/* Simulated Live Cursor 2 */}
-                <div className="absolute bottom-10 left-1/3">
+                <div className="absolute bottom-10 start-1/3">
                   <div className="flex items-center gap-1.5">
                     <MousePointer className="h-4 w-4 fill-lumio-teal-dark text-lumio-teal-dark drop-shadow" />
                     <span className="rounded-md bg-lumio-teal-dark px-2 py-0.5 text-[10px] font-bold text-white shadow-md">
@@ -148,7 +148,7 @@ export function LumioCollaboration() {
                 </div>
 
                 {/* Simulated Comment Card */}
-                <div className="absolute bottom-4 right-4 rounded-xl border border-ink-100 bg-white/95 p-3 shadow-lg backdrop-blur-sm max-w-[200px]">
+                <div className="absolute bottom-4 end-4 rounded-xl border border-ink-100 bg-white/95 p-3 shadow-lg backdrop-blur-sm max-w-[200px]">
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
                     <span className="text-[11px] font-bold text-ink-800">Sarah M.</span>

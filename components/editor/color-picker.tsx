@@ -14,7 +14,7 @@ function toHex6(color: string | null): string {
   return "#000000";
 }
 
-export function ColorPicker({ value, onChange, allowNone = false }: { value: string | null; onChange: (color: string) => void; allowNone?: boolean }) {
+export function ColorPicker({ value, onChange, allowNone = false, solidOnly = false }: { value: string | null; onChange: (color: string) => void; allowNone?: boolean; solidOnly?: boolean }) {
   const [hex, setHex] = useState(value ?? "");
   const [prevValue, setPrevValue] = useState(value);
   if (value !== prevValue) {
@@ -28,8 +28,8 @@ export function ColorPicker({ value, onChange, allowNone = false }: { value: str
         {allowNone && (
           <button
             type="button"
-            aria-label="No color"
-            title="None"
+            aria-label="بدون رنگ"
+            title="بدون رنگ"
             onClick={() => onChange("transparent")}
             className="relative h-7 w-7 rounded-md bg-white ring-1 ring-ink-200 after:absolute after:left-1/2 after:top-0 after:h-full after:w-0.5 after:-translate-x-1/2 after:rotate-45 after:bg-red-500"
           />
@@ -49,17 +49,17 @@ export function ColorPicker({ value, onChange, allowNone = false }: { value: str
       <div className="flex items-center gap-2">
         <input
           type="color"
-          aria-label="Custom color"
+          aria-label="رنگ دلخواه"
           value={toHex6(value)}
           onChange={(e) => onChange(e.target.value)}
           className="h-9 w-10 cursor-pointer rounded border border-ink-200 bg-white p-0.5"
         />
         <input
-          aria-label="Hex color"
+          aria-label="کد رنگ (Hex)"
           value={hex}
           onChange={(e) => {
             setHex(e.target.value);
-            if (HEX.test(e.target.value)) onChange(e.target.value);
+            if ((solidOnly ? /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i : HEX).test(e.target.value)) onChange(e.target.value);
           }}
           className="h-9 min-w-0 flex-1 rounded-lg border border-ink-200 px-2 font-mono text-sm"
           placeholder="#000000"

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Braces,
   Check,
   CircleAlert,
   CloudUpload,
@@ -34,12 +35,17 @@ import { LogoMark } from "@/components/ui/logo";
 import { ContextToolbar } from "./context-toolbar";
 import { DownloadDialog, ResizeDialog, ShareDialog, ShortcutsDialog } from "./dialogs";
 import { EditorContext, type EditorContextValue } from "./editor-context";
-import { LINES, SHAPES, TEXT_PRESETS } from "./elements";
+import { isPosterShare } from "@/lib/design/navigation";
+import { ELEMENT_CATEGORIES, TEXT_PRESETS } from "./elements";
+import { findCatalogIcon } from "./icon-catalog";
 import { EditorEngine, type EngineState } from "./engine";
 import { renderThumbnail } from "./fabric-setup";
 import { AiPanel, BackgroundPanel, BrandKitPanel, DRAG_MIME, ElementsPanel, HistoryPanel, LayersPanel, TemplatesPanel, TextPanel, UploadsPanel, type DragPayload } from "./panels";
 import { PageStrip } from "./page-strip";
+import { SelectionActions } from "./selection-actions";
+import { SelectionInspector } from "./selection-inspector";
 import { useShortcuts } from "./use-shortcuts";
+import { VariablesPanel } from "./variables-panel";
 import { uploadImage } from "./uploads";
 import { text as textBuilder } from "@/lib/design/builders";
 
@@ -47,19 +53,20 @@ export type EditorDesign = { id: string; title: string; doc: DesignDoc; shareTok
 
 const BulkPanel = dynamic(() => import("./bulk-panel").then((module) => module.BulkPanel));
 
-type PanelId = "templates" | "elements" | "text" | "uploads" | "bulk" | "brand" | "ai" | "background" | "layers" | "history";
+type PanelId = "templates" | "variables" | "elements" | "text" | "uploads" | "bulk" | "brand" | "ai" | "background" | "layers" | "history";
 
 const PANELS: { id: PanelId; label: string; icon: typeof Shapes }[] = [
-  { id: "templates", label: "Templates", icon: LayoutTemplate },
-  { id: "elements", label: "Elements", icon: Shapes },
-  { id: "text", label: "Text", icon: Type },
-  { id: "uploads", label: "Uploads", icon: UploadIcon },
-  { id: "bulk", label: "Bulk create", icon: FileSpreadsheet },
-  { id: "brand", label: "Brand Kit", icon: Palette },
-  { id: "ai", label: "AI Studio", icon: Sparkles },
-  { id: "background", label: "Background", icon: PaintBucket },
-  { id: "layers", label: "Layers", icon: Layers },
-  { id: "history", label: "History", icon: History },
+  { id: "templates", label: "قالب‌ها", icon: LayoutTemplate },
+  { id: "variables", label: "متغیرها", icon: Braces },
+  { id: "elements", label: "عناصر", icon: Shapes },
+  { id: "text", label: "متن", icon: Type },
+  { id: "uploads", label: "بارگذاری‌ها", icon: UploadIcon },
+  { id: "bulk", label: "ساخت گروهی", icon: FileSpreadsheet },
+  { id: "brand", label: "هویت بصری برند", icon: Palette },
+  { id: "ai", label: "استودیوی هوش مصنوعی", icon: Sparkles },
+  { id: "background", label: "پس‌زمینه", icon: PaintBucket },
+  { id: "layers", label: "لایه‌ها", icon: Layers },
+  { id: "history", label: "تاریخچه", icon: History },
 ];
 
 type SaveStatus = "saved" | "saving" | "unsaved" | "error" | "conflict";
@@ -75,6 +82,7 @@ const EMPTY_STATE: EngineState = {
   activePage: 0,
   pages: [],
   selection: null,
+  posterFields: [],
   layers: [],
   canUndo: false,
   canRedo: false,
@@ -147,7 +155,7 @@ export function Editor({ design }: { design: EditorDesign }) {
       }
       s.failures++;
       setStatus("error");
-      if (s.failures === 1) notify(err instanceof Error ? `Couldn't save: ${err.message}` : "Couldn't save", "error");
+      if (s.failures === 1) notify(err instanceof Error ? `Couldn't save: ${err.message}` : "ذخیره نشد", "error");
       return false;
     } finally {
       s.saving = false;
@@ -201,9 +209,9 @@ export function Editor({ design }: { design: EditorDesign }) {
             current.base = remote.revision;
             setTitle(remote.title);
             savedTitle.current = remote.title;
-            notify("Latest design changes loaded");
+            notify("آخرین تغییرات طرح بارگذاری شد");
           }
-        } else if (status.title !== savedTitle.current && document.activeElement?.getAttribute("aria-label") !== "Design title") {
+        } else if (status.title !== savedTitle.current && document.activeElement?.id !== "editor-design-title") {
           setTitle(status.title);
           savedTitle.current = status.title;
         }
@@ -278,14 +286,14 @@ export function Editor({ design }: { design: EditorDesign }) {
 
   // ------------------------------------------------------------ title
   async function saveTitle(next: string) {
-    const clean = next.trim().slice(0, 120) || "Untitled design";
+    const clean = next.trim().slice(0, 120) || "طرح بدون عنوان";
     setTitle(clean);
     if (clean === savedTitle.current) return;
     try {
       await api(`/api/designs/${design.id}`, { method: "PATCH", json: { title: clean } });
       savedTitle.current = clean;
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not rename", "error");
+      notify(err instanceof Error ? err.message : "نام تغییر نکرد", "error");
     }
   }
 
@@ -341,7 +349,7 @@ export function Editor({ design }: { design: EditorDesign }) {
           const upload = await uploadImage(file);
           await eng.addImage(upload.url, upload.name, at);
         } catch (err) {
-          notify(err instanceof Error ? err.message : "Upload failed", "error");
+          notify(err instanceof Error ? err.message : "بارگذاری انجام نشد", "error");
         }
       }
     },
@@ -364,10 +372,16 @@ export function Editor({ design }: { design: EditorDesign }) {
     const payload = JSON.parse(raw) as DragPayload;
     const { width, height } = eng.size;
     if (payload.kind === "image") {
-      void eng.addImage(payload.url, payload.name, at).catch(() => notify("Could not add image", "error"));
+      void eng.addImage(payload.url, payload.name, at).catch(() => notify("تصویر اضافه نشد", "error"));
       return;
     }
-    const source = payload.kind === "shape" ? SHAPES : payload.kind === "line" ? LINES : TEXT_PRESETS;
+    const catalogIcon = payload.kind === "icon" ? findCatalogIcon(payload.id) : undefined;
+    if (catalogIcon) {
+      void import("./insert-catalog-icon").then(({ insertCatalogIcon }) => insertCatalogIcon(eng, catalogIcon, at))
+        .catch(() => notify("آیکون اضافه نشد", "error"));
+      return;
+    }
+    const source = payload.kind === "text" ? TEXT_PRESETS : ELEMENT_CATEGORIES.find((category) => category.id === payload.kind)?.items ?? [];
     const item = source.find((s) => s.id === payload.id);
     if (item) void eng.addSerialized([item.build(width, height)], at);
   }
@@ -428,23 +442,25 @@ export function Editor({ design }: { design: EditorDesign }) {
   const ctx = useMemo<EditorContextValue | null>(() => (engine ? { engine, state, designId: design.id, notify } : null), [engine, state, design.id, notify]);
 
   const statusView = {
-    saved: { icon: <Check size={14} />, text: "Saved" },
-    saving: { icon: <Spinner size={12} />, text: "Saving…" },
-    unsaved: { icon: <CloudUpload size={14} />, text: "Unsaved changes" },
+    saved: { icon: <Check size={14} />, text: "ذخیره شد" },
+    saving: { icon: <Spinner size={12} />, text: "در حال ذخیره…" },
+    unsaved: { icon: <CloudUpload size={14} />, text: "تغییرات ذخیره نشده" },
     error: { icon: <CircleAlert size={14} />, text: "Not saved — retrying" },
-    conflict: { icon: <CircleAlert size={14} />, text: "Changed elsewhere" },
+    conflict: { icon: <CircleAlert size={14} />, text: "از جای دیگری ویرایش شده" },
   }[status];
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-ink-100">
       {/* Top bar */}
       <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-to-r from-brand-700 via-brand-600 to-[#a34bd8] px-2 text-white sm:px-3">
-        <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10" aria-label="Back to home">
+        <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10" aria-label="بازگشت به خانه">
           <LogoMark size={26} />
           <Home size={16} className="hidden sm:block" />
         </Link>
         <input
-          aria-label="Design title"
+          id="editor-design-title"
+          dir="auto"
+          aria-label="عنوان طرح"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={(e) => saveTitle(e.target.value)}
@@ -457,25 +473,31 @@ export function Editor({ design }: { design: EditorDesign }) {
         <span className="hidden items-center gap-1.5 text-xs text-white/80 md:flex" role="status" aria-live="polite">
           {statusView.icon} {statusView.text}
         </span>
-        {participants.length > 0 && <span className="hidden truncate text-xs text-white/80 lg:inline" title={participants.map((person) => person.name).join(", ")}>{participants.map((person) => person.name).join(", ")} editing</span>}
-        <div className="ml-auto flex items-center gap-1">
-          <IconButton label="Undo (Ctrl+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canUndo} onClick={() => engine?.undo()}>
+        {participants.length > 0 && <span className="hidden truncate text-xs text-white/80 lg:inline" title={participants.map((person) => person.name).join(", ")}>{participants.map((person) => person.name).join(", ")} در حال ویرایش</span>}
+        <div className="ms-auto flex items-center gap-1">
+          <IconButton label="بازگردانی (Ctrl+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canUndo} onClick={() => engine?.undo()}>
             <Undo2 size={17} />
           </IconButton>
-          <IconButton label="Redo (Ctrl+Shift+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canRedo} onClick={() => engine?.redo()}>
+          <IconButton label="انجام دوباره (Ctrl+Shift+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canRedo} onClick={() => engine?.redo()}>
             <Redo2 size={17} />
           </IconButton>
-          <IconButton label="Resize design" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("resize")} disabled={!engine}>
+          <IconButton label="تغییر اندازهٔ طرح" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("resize")} disabled={!engine}>
             <Scaling size={17} />
           </IconButton>
-          <IconButton label="Keyboard shortcuts (?)" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("shortcuts")}>
+          <IconButton label="میان‌برهای صفحه‌کلید (؟)" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("shortcuts")}>
             <Keyboard size={17} />
           </IconButton>
-          <Button size="sm" variant="glass" className="ml-1" onClick={() => setDialog("share")} disabled={!engine}>
-            <Share2 size={15} /> <span className="hidden sm:inline">Share</span>
+          <Button size="sm" variant="glass" className="ms-1" onClick={async () => {
+            if (!(await saveNow())) {
+              notify("قبل از اشتراک‌گذاری، تغییرات طرح را ذخیره کن.", "error");
+              return;
+            }
+            setDialog("share");
+          }} disabled={!engine}>
+            <Share2 size={15} /> <span className="hidden sm:inline">اشتراک‌گذاری</span>
           </Button>
           <Button size="sm" variant="light" onClick={() => setDialog("download")} disabled={!engine}>
-            <Download size={15} /> <span className="hidden sm:inline">Download</span>
+            <Download size={15} /> <span className="hidden sm:inline">دانلود</span>
           </Button>
         </div>
       </header>
@@ -483,7 +505,7 @@ export function Editor({ design }: { design: EditorDesign }) {
       {status === "conflict" && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 bg-amber-50 px-4 py-2 text-sm text-amber-900">
           <CircleAlert size={16} />
-          This design was changed in another tab or window, so your latest edits here weren&apos;t saved.
+          این طرح در پنجره یا تب دیگری تغییر کرده و ویرایش‌های اخیر اینجا ذخیره نشده‌اند.
           <Button
             size="sm"
             variant="secondary"
@@ -492,21 +514,21 @@ export function Editor({ design }: { design: EditorDesign }) {
               window.location.reload();
             }}
           >
-            Reload latest version
+            بارگذاری آخرین نسخه
           </Button>
         </div>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
         {/* Left rail */}
-        <nav className="flex shrink-0 overflow-x-auto border-t border-ink-200 bg-white md:w-[76px] md:flex-col md:overflow-visible md:border-r md:border-t-0 md:py-2" aria-label="Editor panels">
+        <nav className="flex shrink-0 overflow-x-auto border-t border-ink-200 bg-white md:w-[76px] md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-e md:border-t-0 md:py-2" aria-label="پنل‌های ویرایشگر">
           {PANELS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setPanel((p) => (p === id ? null : id))}
               aria-pressed={panel === id}
-              className={`flex min-w-[68px] flex-col items-center gap-1 px-1 py-2 text-[11px] font-medium md:mx-1.5 md:rounded-lg ${panel === id ? "text-brand-700 md:bg-brand-50" : "text-ink-500 hover:text-ink-900"}`}
+              className={`flex min-w-[68px] shrink-0 flex-col items-center gap-1 px-1 py-2 text-[11px] font-medium md:mx-1.5 md:min-w-0 md:rounded-lg ${panel === id ? "text-brand-700 md:bg-brand-50" : "text-ink-500 hover:text-ink-900"}`}
             >
               <Icon size={20} />
               {label}
@@ -516,16 +538,17 @@ export function Editor({ design }: { design: EditorDesign }) {
 
         {/* Side panel */}
         {panel && (
-          <aside className="relative max-h-[42vh] w-full shrink-0 overflow-y-auto border-t border-ink-200 bg-white p-4 md:max-h-none md:w-[320px] md:border-r md:border-t-0" aria-label={`${PANELS.find((p) => p.id === panel)?.label} panel`}>
+          <aside className="relative max-h-[42vh] w-full shrink-0 overflow-y-auto border-t border-ink-200 bg-white p-4 md:max-h-none md:w-[320px] md:border-e md:border-t-0" aria-label={PANELS.find((p) => p.id === panel)?.label}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-semibold text-ink-900">{PANELS.find((p) => p.id === panel)?.label}</h2>
-              <IconButton label="Close panel" onClick={() => setPanel(null)}>
+              <IconButton label="بستن پنل" onClick={() => setPanel(null)}>
                 <X size={16} />
               </IconButton>
             </div>
             {ctx ? (
               <EditorContext value={ctx}>
                 {panel === "templates" && <TemplatesPanel />}
+                {panel === "variables" && <VariablesPanel onOpenBulk={() => setPanel("bulk")} />}
                 {panel === "ai" && <AiPanel />}
                 {panel === "elements" && <ElementsPanel />}
                 {panel === "text" && <TextPanel />}
@@ -549,6 +572,7 @@ export function Editor({ design }: { design: EditorDesign }) {
           <div className="shrink-0 border-b border-ink-200 bg-white">
             {ctx ? (
               <EditorContext value={ctx}>
+                <SelectionInspector />
                 <ContextToolbar onOpenBackground={() => setPanel("background")} />
               </EditorContext>
             ) : (
@@ -557,6 +581,7 @@ export function Editor({ design }: { design: EditorDesign }) {
           </div>
           <div
             ref={scrollRef}
+            dir="ltr"
             className={`canvas-checker relative min-h-0 flex-1 overflow-auto ${dropActive ? "ring-4 ring-inset ring-brand-500/50" : ""}`}
             onDragOver={(e) => {
               if (e.dataTransfer.types.includes(DRAG_MIME) || e.dataTransfer.types.includes("Files")) {
@@ -576,6 +601,11 @@ export function Editor({ design }: { design: EditorDesign }) {
             <div data-workspace="1" className="flex min-h-full min-w-full w-max items-center justify-center p-6 sm:p-12">
               <div ref={hostRef} className="shrink-0 bg-white shadow-[0_2px_12px_rgba(15,13,26,0.12)]" />
             </div>
+            {ctx && state.selection && !panning && !dialog && (
+              <EditorContext value={ctx}>
+                <SelectionActions workspaceRef={scrollRef} onManageVariables={() => setPanel("variables")} />
+              </EditorContext>
+            )}
             {panning && (
               <div
                 className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing"
@@ -612,7 +642,7 @@ export function Editor({ design }: { design: EditorDesign }) {
       {ctx && (
         <EditorContext value={ctx}>
           <DownloadDialog open={dialog === "download"} onClose={() => setDialog(null)} title={title} />
-          <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} initialToken={design.shareToken} />
+          <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} initialToken={design.shareToken} hasPosterFields={state.posterFields.some((field) => field.kind !== "button")} responsivePoster={state.posterLayout === "responsive"} posterPresentation={dialog === "share" && isPosterShare({ version: 1, width: state.width, height: state.height, pages: state.pages.map((page) => page.data), posterFields: state.posterFields, posterLayout: state.posterLayout })} />
           <ResizeDialog open={dialog === "resize"} onClose={() => setDialog(null)} />
         </EditorContext>
       )}

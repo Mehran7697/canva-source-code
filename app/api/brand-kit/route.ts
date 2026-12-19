@@ -11,6 +11,6 @@ export const PUT = route(async (request) => {
   const user = await requireApiUser();
   const body = await readJson(request, brandKitSchema, 10_000);
   const brandKit = await saveBrandKit(user.id, body);
-  if (!brandKit) throw new HttpError(400, "Logo upload not found");
+  if (!brandKit) throw new HttpError(400, "فایل نشان پیدا نشد");
   return json({ brandKit });
 });

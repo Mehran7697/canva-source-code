@@ -8,7 +8,7 @@ import {
   Video,
   Globe,
   Printer,
-  ArrowRight,
+  ArrowLeft,
   Sparkles,
 } from "lucide-react";
 
@@ -40,7 +40,7 @@ const PRODUCTS: SuiteProduct[] = [
   },
   {
     id: "presentations",
-    title: "Presentations",
+    title: "ارائه‌ها",
     category: "Interactive Slides",
     icon: Presentation,
     description: "Make presentations that impress. Smooth slide transitions, presenter view, live audience Q&A, and remote control from your phone.",
@@ -88,7 +88,7 @@ const PRODUCTS: SuiteProduct[] = [
   },
   {
     id: "print",
-    title: "Lumio Print",
+    title: "PosterMaker Print",
     category: "Physical Merchandise",
     icon: Printer,
     description: "Bring your digital designs into the real world. Business cards, flyers, posters, t-shirts, and mugs delivered to your doorstep.",
@@ -108,7 +108,7 @@ export function LumioVisualSuite() {
         <div className="text-center max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-2 rounded-full bg-lumio-teal-light px-3.5 py-1 text-xs font-bold text-lumio-teal-dark">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>The Lumio Visual Suite</span>
+            <span>The PosterMaker Visual Suite</span>
           </div>
           <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-ink-950 sm:text-4xl lg:text-5xl">
             A tool for every idea,{" "}
@@ -141,7 +141,7 @@ export function LumioVisualSuite() {
                   </div>
 
                   <h3 className="mt-5 text-xl font-bold text-ink-950 group-hover:text-lumio-purple transition-colors">
-                    Lumio {prod.title}
+                    پوسترساز {prod.title}
                   </h3>
 
                   <p className="mt-2 text-sm leading-relaxed text-ink-600">
@@ -164,7 +164,7 @@ export function LumioVisualSuite() {
                     className="flex items-center justify-between text-xs font-bold text-lumio-purple hover:underline"
                   >
                     <span>Design with {prod.title}</span>
-                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" />
                   </Link>
                 </div>
               </div>

@@ -115,7 +115,7 @@ export async function getDesignByShareToken(token: string): Promise<Design | nul
 }
 
 export async function createDesign(ownerId: string, title: string, doc: DesignDoc, thumbnail: string | null = null, workspaceId: string | null = null): Promise<Design> {
-  if (workspaceId && !["admin", "editor"].includes(await getWorkspaceRole(ownerId, workspaceId) ?? "")) throw new Error("Workspace does not allow editing");
+  if (workspaceId && !["admin", "editor"].includes(await getWorkspaceRole(ownerId, workspaceId) ?? "")) throw new Error("در این فضای کاری اجازهٔ ویرایش نداری");
   const now = Date.now();
   const id = randomUUID();
   await execute(
@@ -130,7 +130,7 @@ export type DesignPatch = { title?: string; doc?: DesignDoc; thumbnail?: string 
 
 export class DesignConflictError extends Error {
   constructor(public currentRevision: number) {
-    super("This design was changed somewhere else");
+    super("این طرح از جای دیگری ویرایش شده است");
   }
 }
 

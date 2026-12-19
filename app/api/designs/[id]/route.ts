@@ -9,7 +9,7 @@ export const GET = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
   const design = await getDesign(user.id, id);
-  if (!design) throw new HttpError(404, "Design not found");
+  if (!design) throw new HttpError(404, "طرح پیدا نشد");
   return json({ design });
 });
 
@@ -25,11 +25,11 @@ export const PATCH = route(async (request, ctx: Ctx) => {
   }
   try {
     const result = await updateDesign(user.id, id, { title: body.title, doc, thumbnail: body.thumbnail, favourite: body.favourite, folderId: body.folderId }, body.baseRevision);
-    if (result === null) throw new HttpError(404, "Design not found");
+    if (result === null) throw new HttpError(404, "طرح پیدا نشد");
     return json(result);
   } catch (err) {
     if (err instanceof DesignConflictError) {
-      return json({ error: "This design was changed in another tab or window.", revision: err.currentRevision }, 409);
+      return json({ error: "این طرح در تب یا پنجرهٔ دیگری تغییر کرده است.", revision: err.currentRevision }, 409);
     }
     throw err;
   }
@@ -39,13 +39,13 @@ export const DELETE = route(async (request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
   const permanent = new URL(request.url).searchParams.get("permanent") === "1";
-  if (!(await (permanent ? purgeDesign(user.id, id) : deleteDesign(user.id, id)))) throw new HttpError(404, "Design not found");
+  if (!(await (permanent ? purgeDesign(user.id, id) : deleteDesign(user.id, id)))) throw new HttpError(404, "طرح پیدا نشد");
   return json({ ok: true });
 });
 
 export const POST = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
-  if (!(await restoreDesign(user.id, id))) throw new HttpError(404, "Design not found in trash");
+  if (!(await restoreDesign(user.id, id))) throw new HttpError(404, "طرح در سطل زباله پیدا نشد");
   return json({ ok: true });
 });

@@ -6,6 +6,6 @@ type Ctx = RouteContext<"/api/comments/[id]">;
 export const DELETE = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
-  if (!(await deleteComment(user.id, id))) throw new HttpError(404, "Comment not found");
+  if (!(await deleteComment(user.id, id))) throw new HttpError(404, "نظر پیدا نشد");
   return json({ ok: true });
 });

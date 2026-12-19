@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "@/lib/api-client";
+import { zipFiles } from "@/lib/design/zip";
 import { mapDesignUploadUrls, parseDesignDoc, type DesignDoc } from "@/lib/design/types";
 import { ACCEPTED_IMAGE_TYPES, uploadImage } from "./uploads";
 import { renderPage, renderPageSvg } from "./fabric-setup";
@@ -8,7 +9,7 @@ import { renderPage, renderPageSvg } from "./fabric-setup";
 export type ExportFormat = "png" | "jpeg" | "svg" | "pdf";
 
 function slug(title: string): string {
-  return title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "design";
+  return title.normalize("NFC").replace(/[^\p{L}\p{N}_ -]+/gu, "").trim().replace(/\s+/g, "-").toLowerCase() || "design";
 }
 
 function download(href: string, filename: string): void {
@@ -48,32 +49,32 @@ export async function exportPortableProject(doc: DesignDoc, title: string): Prom
     const blob = await response.blob();
     if (!ACCEPTED_IMAGE_TYPES.includes(blob.type) || blob.size > MAX_PROJECT_ASSET_BYTES) throw new Error(`Image ${url} is unsupported or larger than 10 MB`);
     totalImageBytes += blob.size;
-    if (totalImageBytes > 40 * 1024 * 1024) throw new Error("Project images are larger than 40 MB in total");
+    if (totalImageBytes > 40 * 1024 * 1024) throw new Error("حجم مجموع تصاویر پروژه از ۴۰ مگابایت بیشتر است");
     assets[url] = { mime: blob.type, data: await blobToDataUrl(blob) };
   }
   const bundle = new Blob([JSON.stringify({ format: "lumio-project", version: 1, title, doc, assets })], { type: "application/json" });
-  if (bundle.size > MAX_PROJECT_BYTES) throw new Error("Project is larger than 64 MB");
+  if (bundle.size > MAX_PROJECT_BYTES) throw new Error("حجم پروژه از ۶۴ مگابایت بیشتر است");
   const url = URL.createObjectURL(bundle);
-  download(url, `${slug(title)}.lumio`);
+  download(url, `${slug(title)}.postermaker`);
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /** Imports a bundle into a new design, keeping the source project untouched. */
 export async function importPortableProject(file: File, workspaceId: string | null): Promise<string> {
-  if (file.size > MAX_PROJECT_BYTES) throw new Error("Project file is larger than 64 MB");
+  if (file.size > MAX_PROJECT_BYTES) throw new Error("حجم فایل پروژه از ۶۴ مگابایت بیشتر است");
   let raw: unknown;
-  try { raw = JSON.parse(await file.text()); } catch { throw new Error("Invalid Lumio project file"); }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid Lumio project file");
+  try { raw = JSON.parse(await file.text()); } catch { throw new Error("فایل پروژهٔ پوسترساز معتبر نیست"); }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("فایل پروژهٔ پوسترساز معتبر نیست");
   const bundle = raw as Record<string, unknown>;
-  if (bundle.format !== "lumio-project" || bundle.version !== 1) throw new Error("Unsupported Lumio project version");
-  if (typeof bundle.title !== "string" || !bundle.title.trim() || bundle.title.length > 120) throw new Error("Invalid project title");
+  if (bundle.format !== "lumio-project" || bundle.version !== 1) throw new Error("نسخهٔ پروژهٔ پوسترساز پشتیبانی نمی‌شود");
+  if (typeof bundle.title !== "string" || !bundle.title.trim() || bundle.title.length > 120) throw new Error("عنوان پروژه نامعتبر است");
   const parsed = parseDesignDoc(bundle.doc);
   if (!parsed.ok) throw new Error(`Invalid design: ${parsed.error}`);
-  if (!bundle.assets || typeof bundle.assets !== "object" || Array.isArray(bundle.assets)) throw new Error("Project images are missing");
+  if (!bundle.assets || typeof bundle.assets !== "object" || Array.isArray(bundle.assets)) throw new Error("تصاویر پروژه پیدا نشدند");
   const assets = bundle.assets as Record<string, unknown>;
   const urls = new Set<string>();
   mapDesignUploadUrls(parsed.value, (url) => { urls.add(url); return url; });
-  if (urls.size > MAX_PROJECT_ASSETS || Object.keys(assets).length !== urls.size) throw new Error("Project image list does not match the design");
+  if (urls.size > MAX_PROJECT_ASSETS || Object.keys(assets).length !== urls.size) throw new Error("فهرست تصاویر پروژه با طرح مطابقت ندارد");
 
   const files = new Map<string, File>();
   for (const url of urls) {
@@ -124,6 +125,38 @@ async function inlineImages(svg: string): Promise<string> {
   return out;
 }
 
+function posterPngOptions(doc: DesignDoc) {
+  const multiplier = Math.max(1, Math.min(4, 4096 / Math.max(doc.width, doc.height),
+    Math.sqrt(12_000_000 / (doc.width * doc.height))));
+  return { multiplier, format: "png", strict: true } as const;
+}
+
+export function renderPosterPng(doc: DesignDoc): Promise<string> {
+  if (doc.pages.length !== 1) throw new Error("برای اشتراک‌گذاری یک صفحه انتخاب کن.");
+  return renderPage(doc.pages[0], doc.width, doc.height, posterPngOptions(doc));
+}
+
+/** Uses one download for a multipage poster to avoid browser download limits. */
+export async function downloadPosterPng(doc: DesignDoc): Promise<void> {
+  const options = posterPngOptions(doc);
+  if (doc.pages.length === 1) {
+    download(await renderPosterPng(doc), "poster.png");
+    return;
+  }
+  const files: { name: string; data: Uint8Array }[] = [];
+  let bytes = 0;
+  for (const [index, page] of doc.pages.entries()) {
+    const url = await renderPage(page, doc.width, doc.height, options);
+    const data = Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (character) => character.charCodeAt(0));
+    bytes += data.length;
+    if (bytes > 256 * 1024 * 1024) throw new Error("حجم پوستر برای دانلود ZIP بیش از حد زیاد است.");
+    files.push({ name: `poster-${index + 1}.png`, data });
+  }
+  const url = URL.createObjectURL(zipFiles(files));
+  download(url, "poster.zip");
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export async function exportDesign(
   doc: DesignDoc,
   title: string,
@@ -132,7 +165,7 @@ export async function exportDesign(
   const name = slug(title);
   const { width, height } = doc;
   const pages = options.pages.map((i) => doc.pages[i]).filter(Boolean);
-  if (!pages.length) throw new Error("Select at least one page");
+  if (!pages.length) throw new Error("حداقل یک صفحه انتخاب کن");
   const suffix = (i: number) => (pages.length > 1 ? `-${options.pages[i] + 1}` : "");
 
   if (options.format === "pdf") {

@@ -4,23 +4,22 @@ export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <defs>
-        <linearGradient id="lumio-g" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="postermaker-g" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#8b5cf6" />
           <stop offset="1" stopColor="#ff6b57" />
         </linearGradient>
       </defs>
-      <rect width="32" height="32" rx="9" fill="url(#lumio-g)" />
-      <path d="M10 8v16h12" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      <circle cx="21.5" cy="11" r="2.6" fill="#fff" />
+      <rect width="32" height="32" rx="9" fill="url(#postermaker-g)" />
+      <path d="M11 24V8h7a5 5 0 0 1 0 10h-7" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </svg>
   );
 }
 
 export function Logo({ href = "/" }: { href?: string }) {
   return (
-    <Link href={href} className="flex items-center gap-2 rounded-lg font-semibold tracking-tight text-ink-950" aria-label="Lumio home">
+    <Link href={href} className="flex items-center gap-2 rounded-lg font-semibold tracking-tight text-ink-950" aria-label="صفحهٔ اصلی پوسترساز">
       <LogoMark />
-      <span className="text-lg">Lumio</span>
+      <span className="text-lg">پوسترساز</span>
     </Link>
   );
 }

@@ -10,6 +10,6 @@ export const GET = route(async () => {
 export const POST = route(async (request) => {
   const user = await requireApiUser();
   const { name } = await readJson(request, z.object({ name: z.string().trim().min(1).max(80) }));
-  if (!name) throw new HttpError(400, "Workspace name is required");
+  if (!name) throw new HttpError(400, "نام فضای کاری را وارد کن");
   return json({ workspace: await createWorkspace(user.id, name) }, 201);
 });

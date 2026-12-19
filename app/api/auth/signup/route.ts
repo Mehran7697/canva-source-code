@@ -14,7 +14,7 @@ export const POST = route(async (request) => {
       const token = await issueEmailToken(user.email, "verify");
       if (token) {
         try { await sendAccountEmail(token.email, "verify", token.token); }
-        catch { throw new HttpError(503, "Account created, but verification email could not be sent. Try Resend verification."); }
+        catch { throw new HttpError(503, "حساب ساخته شد، اما ایمیل تأیید ارسال نشد. ارسال دوبارهٔ پیوند تأیید را امتحان کن."); }
       }
       return json({ needsVerification: true }, 201);
     }

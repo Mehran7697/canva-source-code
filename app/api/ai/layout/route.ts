@@ -8,7 +8,7 @@ export const POST = route(async (request) => {
   const user = await requireApiUser();
   const { prompt } = await readJson(request, z.object({ prompt: z.string().trim().min(5).max(500) }));
   const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new HttpError(503, "AI tools need OPENAI_API_KEY on this server");
+  if (!key) throw new HttpError(503, "کلید OpenAI روی سرور تنظیم نشده است");
   if (!await claimProviderQuota(user.id, "ai-layout", 20)) throw new HttpError(429, "AI layout limit reached for this hour");
   let response: Response;
   try {
@@ -30,13 +30,13 @@ export const POST = route(async (request) => {
       signal: AbortSignal.timeout(30_000),
     });
   } catch {
-    throw new HttpError(502, "AI service is unavailable");
+    throw new HttpError(502, "ارتباط با سرویس هوش مصنوعی برقرار نشد");
   }
-  if (!response.ok) throw new HttpError(502, "AI layout generation failed");
+  if (!response.ok) throw new HttpError(502, "سرویس هوش مصنوعی نتوانست چیدمان را بسازد");
   const payload = await response.json() as { choices?: { message?: { content?: string } }[] };
   let content: unknown;
-  try { content = JSON.parse(payload.choices?.[0]?.message?.content ?? ""); } catch { throw new HttpError(502, "AI returned an invalid layout"); }
+  try { content = JSON.parse(payload.choices?.[0]?.message?.content ?? ""); } catch { throw new HttpError(502, "چیدمان دریافتی معتبر نیست"); }
   const layout = resultSchema.safeParse(content);
-  if (!layout.success) throw new HttpError(502, "AI returned an invalid layout");
+  if (!layout.success) throw new HttpError(502, "چیدمان دریافتی معتبر نیست");
   return json({ layout: layout.data });
 });

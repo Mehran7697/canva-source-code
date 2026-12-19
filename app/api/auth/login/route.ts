@@ -60,7 +60,7 @@ export async function GET(request: Request): Promise<Response> {
     try {
       rateLimit(`google-start:${clientIp(request)}`, 30, 15 * 60 * 1000);
     } catch (error) {
-      if (error instanceof HttpError) return new Response("Too many sign-in attempts. Try again later.", { status: error.status });
+      if (error instanceof HttpError) return new Response("تعداد تلاش‌های ورود بیش از حد است. کمی بعد دوباره امتحان کن.", { status: error.status });
       throw error;
     }
     const state: GoogleState = {
@@ -103,11 +103,11 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const { tokens } = await config.client.getToken({ code, codeVerifier: state.verifier });
-    if (!tokens.id_token) throw new Error("Missing Google ID token");
+    if (!tokens.id_token) throw new Error("نشانهٔ ورود گوگل دریافت نشد");
     const ticket = await config.client.verifyIdToken({ idToken: tokens.id_token, audience: config.id });
     const identity = ticket.getPayload();
     if (!identity || !identity.sub || !identity.email || identity.email_verified !== true || identity.nonce !== state.nonce) {
-      throw new Error("Invalid Google identity");
+      throw new Error("حساب گوگل تأیید نشد");
     }
     const user = await getOrCreateGoogleUser({
       sub: identity.sub,
@@ -136,7 +136,7 @@ export const POST = route(async (request) => {
     if (error instanceof EmailNotVerifiedError) throw new HttpError(403, error.message);
     throw error;
   }
-  if (!user) throw new HttpError(401, "Incorrect email or password");
+  if (!user) throw new HttpError(401, "ایمیل یا رمز عبور نادرست است");
   const session = await createSession(user.id);
   await setSessionCookie(session.token, session.expiresAt);
   return json({ user });

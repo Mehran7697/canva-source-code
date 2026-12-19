@@ -6,7 +6,7 @@ type Ctx = RouteContext<"/api/uploads/[id]">;
 export const GET = route(async (_request, ctx: Ctx) => {
   const { id } = await ctx.params;
   const upload = await getUploadData(id);
-  if (!upload) throw new HttpError(404, "Not found");
+  if (!upload) throw new HttpError(404, "پیدا نشد");
   return new Response(new Uint8Array(upload.data), {
     headers: {
       "Content-Type": upload.mime,
@@ -21,6 +21,6 @@ export const GET = route(async (_request, ctx: Ctx) => {
 export const DELETE = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
-  if (!(await deleteUpload(user.id, id))) throw new HttpError(404, "Not found");
+  if (!(await deleteUpload(user.id, id))) throw new HttpError(404, "پیدا نشد");
   return json({ ok: true });
 });

@@ -9,6 +9,10 @@ declare module "fabric" {
     id?: string;
     name?: string;
     locked?: boolean;
+    clickTarget?: string;
+    checkInputs?: boolean;
+    showValue?: boolean;
+    posterFieldId?: string;
   }
 }
 
@@ -18,7 +22,7 @@ let configured = false;
 export function configureFabric(): void {
   if (configured) return;
   configured = true;
-  FabricObject.customProperties = ["id", "name", "locked"];
+  FabricObject.customProperties = SERIALIZE_PROPS;
   Object.assign(InteractiveFabricObject.ownDefaults, {
     transparentCorners: false,
     cornerColor: "#ffffff",
@@ -31,7 +35,7 @@ export function configureFabric(): void {
   });
 }
 
-export const SERIALIZE_PROPS = ["id", "name", "locked"];
+export const SERIALIZE_PROPS = ["id", "name", "locked", "posterFieldId", "clickTarget", "checkInputs", "showValue"];
 
 export function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -149,6 +153,10 @@ export async function renderPageSvg(page: PageData, width: number, height: numbe
 
 /** Small JPEG preview, sized for dashboard cards. */
 export function renderThumbnail(page: PageData, width: number, height: number, maxSize = 480): Promise<string> {
+  if (maxSize >= 1600) {
+    const multiplier = Math.min(4, maxSize / Math.max(width, height));
+    return renderPage(page, width, height, { multiplier, format: "png" });
+  }
   const multiplier = Math.min(1, maxSize / Math.max(width, height));
   return renderPage(page, width, height, { multiplier, format: "jpeg", quality: 0.75 });
 }

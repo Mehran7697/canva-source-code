@@ -8,16 +8,16 @@ export const GET = route(async (_request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
   const members = await listMembers(user.id, id);
-  if (!members) throw new HttpError(404, "Workspace not found");
+  if (!members) throw new HttpError(404, "فضای کاری پیدا نشد");
   return json({ members });
 });
 
 export const POST = route(async (request, ctx: Ctx) => {
   const user = await requireApiUser();
   const { id } = await ctx.params;
-  if (await getWorkspaceRole(user.id, id) !== "admin") throw new HttpError(403, "Only workspace admins can add members");
+  if (await getWorkspaceRole(user.id, id) !== "admin") throw new HttpError(403, "فقط مدیران فضای کاری می‌توانند عضو اضافه کنند");
   const { email, role } = await readJson(request, z.object({ email: z.email().max(320), role: z.enum(["editor", "viewer"]) }));
   const member = await addMember(user.id, id, email, role);
-  if (!member) throw new HttpError(404, "Create an account for this email before adding it");
+  if (!member) throw new HttpError(404, "ابتدا باید با این ایمیل حساب کاربری ساخته شود");
   return json({ member }, 201);
 });

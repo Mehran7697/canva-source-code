@@ -5,62 +5,62 @@ import { Heart } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 
 const STATS = [
-  { value: "20", label: "Editable templates", sub: "ready to customize" },
-  { value: "12", label: "Size presets", sub: "plus custom dimensions" },
-  { value: "10", label: "Bundled fonts", sub: "for styled text" },
-  { value: "4", label: "Export formats", sub: "PNG, JPG, SVG and PDF" },
+  { value: "20", label: "قالب قابل‌ویرایش", sub: "ready to customize" },
+  { value: "12", label: "اندازهٔ آماده", sub: "plus custom dimensions" },
+  { value: "10", label: "فونت", sub: "for styled text" },
+  { value: "4", label: "فرمت خروجی", sub: "PNG, JPG, SVG and PDF" },
 ];
 
 const FOOTER_COLUMNS = [
   {
-    title: "Features",
+    title: "امکانات",
     links: [
-      { label: "Design editor", href: "#features" },
-      { label: "Templates", href: "#templates" },
-      { label: "Multi-page designs", href: "#features" },
-      { label: "Image uploads", href: "#features" },
-      { label: "Version history", href: "#features" },
-      { label: "Export formats", href: "#features" },
-      { label: "Share links", href: "#features" },
+      { label: "ویرایشگر طرح", href: "#features" },
+      { label: "قالب‌ها", href: "#templates" },
+      { label: "طرح‌های چندصفحه‌ای", href: "#features" },
+      { label: "بارگذاری تصویر", href: "#features" },
+      { label: "تاریخچهٔ نسخه‌ها", href: "#features" },
+      { label: "فرمت خروجی", href: "#features" },
+      { label: "پیوندهای اشتراک‌گذاری", href: "#features" },
     ],
   },
   {
-    title: "Explore",
+    title: "مرور",
     links: [
-      { label: "Design Templates", href: "#templates" },
-      { label: "Instagram Posts", href: "#templates" },
-      { label: "Pitch Decks", href: "#templates" },
-      { label: "Posters & Flyers", href: "#templates" },
-      { label: "Resumes", href: "#templates" },
-      { label: "Business Cards", href: "#templates" },
-      { label: "Logo Maker", href: "#templates" },
+      { label: "قالب‌های طراحی", href: "#templates" },
+      { label: "پست اینستاگرام", href: "#templates" },
+      { label: "ارائهٔ معرفی", href: "#templates" },
+      { label: "پوستر و تراکت", href: "#templates" },
+      { label: "رزومه‌ها", href: "#templates" },
+      { label: "کارت‌های ویزیت", href: "#templates" },
+      { label: "ساخت نشان", href: "#templates" },
     ],
   },
   {
-    title: "Community",
+    title: "انجمن",
     links: [
-      { label: "Create an account", href: "/signup" },
-      { label: "Your dashboard", href: "/dashboard" },
-      { label: "Design templates", href: "#templates" },
-      { label: "Share a design", href: "#features" },
-      { label: "Make a copy", href: "#features" },
+      { label: "ساخت حساب", href: "/signup" },
+      { label: "داشبورد شما", href: "/dashboard" },
+      { label: "قالب‌های طراحی", href: "#templates" },
+      { label: "اشتراک‌گذاری طرح", href: "#features" },
+      { label: "ساخت کپی", href: "#features" },
     ],
   },
   {
-    title: "Business",
+    title: "کسب‌وکار",
     links: [
-      { label: "Private designs", href: "#features" },
-      { label: "Saved versions", href: "#features" },
-      { label: "View-only sharing", href: "#features" },
-      { label: "Multi-page exports", href: "#features" },
+      { label: "طرح‌های خصوصی", href: "#features" },
+      { label: "نسخه‌های ذخیره‌شده", href: "#features" },
+      { label: "اشتراک‌گذاری فقط برای مشاهده", href: "#features" },
+      { label: "خروجی چندصفحه‌ای", href: "#features" },
     ],
   },
   {
-    title: "Get started",
+    title: "شروع",
     links: [
-      { label: "Create an account", href: "/signup" },
-      { label: "Log in", href: "/login" },
-      { label: "Open dashboard", href: "/dashboard" },
+      { label: "ساخت حساب", href: "/signup" },
+      { label: "ورود", href: "/login" },
+      { label: "باز کردن داشبورد", href: "/dashboard" },
     ],
   },
 ];
@@ -73,10 +73,10 @@ export function LumioFooter() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-8">
             <h3 className="text-sm font-bold uppercase tracking-wider text-lumio-purple">
-              Made for your next idea
+              برای ایدهٔ بعدی شما
             </h3>
             <p className="mt-1 text-2xl font-extrabold text-ink-950 sm:text-3xl">
-              Everything you need to create
+              ابزارهای طراحی
             </p>
           </div>
 
@@ -120,12 +120,12 @@ export function LumioFooter() {
         <div className="mt-16 border-t border-ink-100 pt-8 flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-ink-500">
           <div className="flex flex-wrap items-center gap-4">
             <Logo />
-            <span>© 2026 Lumio</span>
+            <span>© ۲۰۲۶ پوسترساز</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-6 font-medium">
             <span className="flex items-center gap-1 text-ink-400">
-              Made with <Heart className="h-3 w-3 fill-rose-500 text-rose-500" /> for creators
+              ساخته‌شده با <Heart className="h-3 w-3 fill-rose-500 text-rose-500" /> برای طراحان
             </span>
           </div>
         </div>
