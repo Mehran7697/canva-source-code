@@ -1,4 +1,5 @@
 import type { SerializedObject } from "./types";
+import { hasPersianText, PERSIAN_FONT } from "@/lib/i18n";
 
 /**
  * Helpers that produce Fabric-serialized objects. Coordinates are given as a
@@ -37,21 +38,21 @@ export function rect(x: number, y: number, w: number, h: number, fill: string, o
     rx: o.radius ?? 0,
     ry: o.radius ?? 0,
     fill,
-    name: "Rectangle",
+    name: "مستطیل",
     ...common(o),
   };
 }
 
 export function circle(cx: number, cy: number, r: number, fill: string, o: Common = {}): SerializedObject {
-  return { type: "Circle", left: cx, top: cy, radius: r, fill, name: "Circle", ...common(o) };
+  return { type: "Circle", left: cx, top: cy, radius: r, fill, name: "دایره", ...common(o) };
 }
 
 export function ellipse(cx: number, cy: number, rx: number, ry: number, fill: string, o: Common = {}): SerializedObject {
-  return { type: "Ellipse", left: cx, top: cy, rx, ry, fill, name: "Ellipse", ...common(o) };
+  return { type: "Ellipse", left: cx, top: cy, rx, ry, fill, name: "بیضی", ...common(o) };
 }
 
 export function triangle(x: number, y: number, w: number, h: number, fill: string, o: Common = {}): SerializedObject {
-  return { type: "Triangle", left: x + w / 2, top: y + h / 2, width: w, height: h, fill, name: "Triangle", ...common(o) };
+  return { type: "Triangle", left: x + w / 2, top: y + h / 2, width: w, height: h, fill, name: "مثلث", ...common(o) };
 }
 
 export function line(x1: number, y1: number, x2: number, y2: number, stroke: string, width = 4, o: Omit<Common, "stroke" | "strokeWidth"> & { dash?: number[] } = {}): SerializedObject {
@@ -66,7 +67,7 @@ export function line(x1: number, y1: number, x2: number, y2: number, stroke: str
     ...common({ ...o, stroke, strokeWidth: width }),
     strokeLineCap: "round",
     strokeDashArray: o.dash ?? null,
-    name: "Line",
+    name: "خط",
   };
 }
 
@@ -84,7 +85,7 @@ export function polygon(cx: number, cy: number, points: { x: number; y: number }
     height: h,
     pathOffset: { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 },
     fill,
-    name: "Polygon",
+    name: "چندضلعی",
     ...common(o),
   };
 }
@@ -94,7 +95,7 @@ export function regularPolygon(cx: number, cy: number, radius: number, sides: nu
     const a = (Math.PI * 2 * i) / sides - Math.PI / 2;
     return { x: radius * Math.cos(a), y: radius * Math.sin(a) };
   });
-  return { ...polygon(cx, cy, points, fill, o), name: sides === 6 ? "Hexagon" : sides === 5 ? "Pentagon" : "Polygon" };
+  return { ...polygon(cx, cy, points, fill, o), name: sides === 6 ? "شش‌ضلعی" : sides === 5 ? "پنج‌ضلعی" : "چندضلعی" };
 }
 
 export function star(cx: number, cy: number, outer: number, fill: string, o: Common & { points?: number; inner?: number } = {}): SerializedObject {
@@ -105,7 +106,7 @@ export function star(cx: number, cy: number, outer: number, fill: string, o: Com
     const a = (Math.PI * i) / n - Math.PI / 2;
     return { x: r * Math.cos(a), y: r * Math.sin(a) };
   });
-  return { ...polygon(cx, cy, pts, fill, o), name: "Star" };
+  return { ...polygon(cx, cy, pts, fill, o), name: "ستاره" };
 }
 
 /** An SVG path normalised to a w×h box centred at (cx, cy). The path must be drawn in a 100×100 box. */
@@ -149,6 +150,7 @@ export function text(x: number, y: number, w: number, content: string, o: TextOp
   const lineHeight = o.lineHeight ?? 1.2;
   const lines = content.split("\n").length;
   const height = o.fontSize * 1.13 + (lines - 1) * o.fontSize * lineHeight * 1.13;
+  const rtl = hasPersianText(content);
   return {
     type: "Textbox",
     left: x + w / 2,
@@ -156,13 +158,14 @@ export function text(x: number, y: number, w: number, content: string, o: TextOp
     width: w,
     text: content,
     fontSize: o.fontSize,
-    fontFamily: o.fontFamily ?? "Inter",
+    fontFamily: o.fontFamily ?? (rtl ? PERSIAN_FONT : "Inter"),
     fontWeight: o.fontWeight ?? "normal",
     fontStyle: o.fontStyle ?? "normal",
     fill: o.fill ?? "#111111",
-    textAlign: o.align ?? "left",
+    textAlign: o.align ?? (rtl ? "right" : "left"),
+    direction: rtl ? "rtl" : "ltr",
     lineHeight,
-    charSpacing: o.charSpacing ?? 0,
+    charSpacing: rtl ? 0 : (o.charSpacing ?? 0),
     underline: o.underline ?? false,
     splitByGrapheme: false,
     ...common(o),

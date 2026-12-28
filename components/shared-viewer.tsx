@@ -1,13 +1,17 @@
 "use client";
 
 import { Copy, MessageSquare, Trash2 } from "lucide-react";
+import { formatNumber } from "@/lib/i18n";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
 import type { DesignDoc } from "@/lib/design/types";
 import type { DesignComment } from "@/lib/server/comments";
+import { PosterForm } from "./poster-form";
+import { hasNavigation } from "@/lib/design/navigation";
 import { DesignPreview } from "@/components/design-preview";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/input";
 import { Logo } from "@/components/ui/logo";
 
@@ -40,7 +44,7 @@ export function SharedViewer({ token, title, doc, isOwner, authorName }: { token
       setComments((current) => [...current, result.comment]);
       setCommentBody("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not post comment");
+      setError(err instanceof Error ? err.message : "نظر ثبت نشد");
     } finally {
       setCommentBusy(false);
     }
@@ -52,7 +56,7 @@ export function SharedViewer({ token, title, doc, isOwner, authorName }: { token
       await api(`/api/comments/${id}`, { method: "DELETE" });
       setComments((current) => current.filter((comment) => comment.id !== id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete comment");
+      setError(err instanceof Error ? err.message : "نظر حذف نشد");
     }
   }
 
@@ -67,7 +71,7 @@ export function SharedViewer({ token, title, doc, isOwner, authorName }: { token
         router.push(`/login?next=${encodeURIComponent(`/s/${token}`)}`);
         return;
       }
-      setError(err instanceof Error ? err.message : "Could not copy design");
+      setError(err instanceof Error ? err.message : "از طرح کپی ساخته نشد");
       setBusy(false);
     }
   }
@@ -79,7 +83,7 @@ export function SharedViewer({ token, title, doc, isOwner, authorName }: { token
           <Logo />
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-ink-700">{title}</h1>
           <Button onClick={copy} disabled={busy}>
-            {busy ? <Spinner /> : <Copy size={16} />} Make a copy
+            {busy ? <Spinner /> : <Copy size={16} />} ساخت کپی
           </Button>
         </div>
       </header>
@@ -89,42 +93,45 @@ export function SharedViewer({ token, title, doc, isOwner, authorName }: { token
             {error}
           </p>
         )}
-        {doc.pages.map((page, i) => (
+        {Boolean(doc.posterFields?.length) && (
+          <Link className={buttonClass()} href={`/s/${token}/create`}>شخصی‌سازی این پوستر</Link>
+        )}
+        {hasNavigation(doc) ? <PosterForm doc={doc} title={title} /> : doc.pages.map((page, i) => (
           <figure key={page.id} className="mx-auto" style={{ maxWidth: `calc(80vh * ${doc.width / doc.height})` }}>
             <DesignPreview
               page={page}
               width={doc.width}
               height={doc.height}
               maxSize={1600}
-              alt={`${title}, page ${i + 1} of ${doc.pages.length}`}
+              alt={`${title}، صفحهٔ ${formatNumber(i + 1)} از ${formatNumber(doc.pages.length)}`}
               className="rounded-lg bg-white shadow-panel ring-1 ring-ink-100"
             />
-            {doc.pages.length > 1 && <figcaption className="mt-2 text-center text-xs text-ink-500">Page {i + 1}</figcaption>}
+            {doc.pages.length > 1 && <figcaption className="mt-2 text-center text-xs text-ink-500">صفحه {formatNumber(i + 1)}</figcaption>}
           </figure>
         ))}
         <section aria-labelledby="comments-heading" className="mx-auto max-w-2xl border-t border-ink-100 pt-8">
-          <h2 id="comments-heading" className="flex items-center gap-2 text-lg font-semibold text-ink-900"><MessageSquare size={20} /> Comments</h2>
-          <p className="mt-1 text-sm text-ink-500">Leave feedback on a specific page of this shared design.</p>
+          <h2 id="comments-heading" className="flex items-center gap-2 text-lg font-semibold text-ink-900"><MessageSquare size={20} /> نظرها</h2>
+          <p className="mt-1 text-sm text-ink-500">برای یکی از صفحه‌های طرح نظر بگذار.</p>
           <form onSubmit={submitComment} className="mt-5 space-y-3">
-            <label className="block text-sm text-ink-700">Your name
+            <label className="block text-sm text-ink-700">نام شما
               <input required maxLength={60} value={commentName} onChange={(event) => setCommentName(event.target.value)} className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2" />
             </label>
-            {doc.pages.length > 1 && <label className="block text-sm text-ink-700">Page
+            {doc.pages.length > 1 && <label className="block text-sm text-ink-700">صفحه
               <select value={pageIndex} onChange={(event) => setPageIndex(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2">
-                {doc.pages.map((page, index) => <option key={page.id} value={index}>Page {index + 1}</option>)}
+                {doc.pages.map((page, index) => <option key={page.id} value={index}>صفحهٔ {formatNumber(index + 1)}</option>)}
               </select>
             </label>}
-            <label className="block text-sm text-ink-700">Comment
+            <label className="block text-sm text-ink-700">نظر
               <textarea required maxLength={2000} rows={3} value={commentBody} onChange={(event) => setCommentBody(event.target.value)} className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2" />
             </label>
-            <Button type="submit" disabled={commentBusy}>{commentBusy ? <Spinner /> : "Post comment"}</Button>
+            <Button type="submit" disabled={commentBusy}>{commentBusy ? <Spinner /> : "ارسال نظر"}</Button>
           </form>
           <div className="mt-8 space-y-4" aria-live="polite">
-            {comments.length === 0 && <p className="text-sm text-ink-500">No comments yet.</p>}
+            {comments.length === 0 && <p className="text-sm text-ink-500">هنوز نظری ثبت نشده است.</p>}
             {comments.map((comment) => <article key={comment.id} className="rounded-xl border border-ink-100 bg-white p-4">
               <div className="flex items-start justify-between gap-3">
-                <p className="text-sm font-semibold text-ink-900">{comment.authorName} <span className="font-normal text-ink-500">· Page {comment.pageIndex + 1}</span></p>
-                {isOwner && <button type="button" onClick={() => removeComment(comment.id)} aria-label={`Delete comment by ${comment.authorName}`} className="text-ink-500 hover:text-danger-600"><Trash2 size={16} /></button>}
+                <p className="text-sm font-semibold text-ink-900">{comment.authorName} <span className="font-normal text-ink-500">· صفحهٔ {formatNumber(comment.pageIndex + 1)}</span></p>
+                {isOwner && <button type="button" onClick={() => removeComment(comment.id)} aria-label={`حذف نظرِ ${comment.authorName}`} className="text-ink-500 hover:text-danger-600"><Trash2 size={16} /></button>}
               </div>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-700">{comment.body}</p>
             </article>)}

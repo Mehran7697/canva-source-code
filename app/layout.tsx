@@ -1,21 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./canvas-fonts";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: { default: "Lumio — design anything", template: "%s · Lumio" },
-  description: "Lumio is a browser-based design studio for social posts, presentations, posters and more.",
+  title: { default: "پوسترساز | ابزار طراحی", template: "%s | پوسترساز" },
+  description: "پوسترساز ابزار طراحی پوستر، ارائه و پست شبکه‌های اجتماعی در مرورگر است.",
 };
 
 export const viewport: Viewport = {
@@ -24,7 +13,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="fa" dir="rtl" className="h-full antialiased">
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

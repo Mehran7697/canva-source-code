@@ -47,3 +47,8 @@ next-env.d.ts
 # local AI/tool sessions and generated worktrees
 /.claude/
 /.claude-flow/
+
+# Licensed local typography and internal security review (not distributed)
+/app/fonts/
+/public/fonts/iransansx-fanum-*.woff2
+/AUDIT-REPORT.md

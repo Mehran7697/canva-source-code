@@ -32,7 +32,7 @@ export function assertSameOrigin(request: Request): void {
     // header means same-origin navigation or a non-browser client.
     const fetchSite = request.headers.get("sec-fetch-site");
     if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-      throw new HttpError(403, "Cross-site request rejected");
+      throw new HttpError(403, "درخواست از مبدأ دیگری ارسال شده است");
     }
     return;
   }
@@ -41,27 +41,27 @@ export function assertSameOrigin(request: Request): void {
   try {
     originHost = new URL(origin).host;
   } catch {
-    throw new HttpError(403, "Invalid origin");
+    throw new HttpError(403, "مبدأ درخواست نامعتبر است");
   }
-  if (!host || originHost !== host) throw new HttpError(403, "Cross-site request rejected");
+  if (!host || originHost !== host) throw new HttpError(403, "درخواست از مبدأ دیگری ارسال شده است");
 }
 
 export async function requireApiUser(): Promise<User> {
   const user = await getCurrentUser();
-  if (!user) throw new HttpError(401, "Not signed in");
+  if (!user) throw new HttpError(401, "ابتدا وارد حساب شو");
   return user;
 }
 
 export async function readJson<S extends z.ZodType>(request: Request, schema: S, maxBytes = 1_000_000): Promise<z.infer<S>> {
   const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > maxBytes) throw new HttpError(413, "Request body too large");
+  if (length > maxBytes) throw new HttpError(413, "حجم درخواست بیش از حد مجاز است");
   const text = await request.text();
-  if (text.length > maxBytes) throw new HttpError(413, "Request body too large");
+  if (text.length > maxBytes) throw new HttpError(413, "حجم درخواست بیش از حد مجاز است");
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    throw new HttpError(400, "Invalid JSON");
+    throw new HttpError(400, "دادهٔ ارسالی معتبر نیست");
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
@@ -82,7 +82,7 @@ export function route<C>(handler: Handler<C>): Handler<C> {
     } catch (err) {
       if (err instanceof HttpError) return jsonError(err.status, err.message);
       console.error(`[api] ${request.method} ${new URL(request.url).pathname}`, err);
-      return jsonError(500, "Something went wrong");
+      return jsonError(500, "خطایی رخ داد");
     }
   };
 }
@@ -101,7 +101,7 @@ export function rateLimit(key: string, limit: number, windowMs: number): void {
     return;
   }
   bucket.count++;
-  if (bucket.count > limit) throw new HttpError(429, "Too many attempts. Please wait a moment and try again.");
+  if (bucket.count > limit) throw new HttpError(429, "تعداد تلاش‌ها بیش از حد است. کمی صبر کن و دوباره امتحان کن.");
 }
 
 export function clientIp(request: Request): string {

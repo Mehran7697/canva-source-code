@@ -13,7 +13,7 @@ export function sanitizeSvg(source: string): { svg: string; fonts: string[] } {
   if (new TextEncoder().encode(source).length > 2 * 1024 * 1024) throw new Error("SVG must be 2 MB or smaller");
   if (/<!ENTITY/i.test(source)) throw new Error("SVG entities are not supported");
   const doc = new DOMParser().parseFromString(source, "image/svg+xml");
-  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "svg") throw new Error("This file is not a valid SVG");
+  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "svg") throw new Error("فایل SVG نامعتبر است");
   const elements = [doc.documentElement, ...doc.documentElement.querySelectorAll("*")];
   if (elements.length > MAX_OBJECTS_PER_PAGE) throw new Error(`SVG supports up to ${MAX_OBJECTS_PER_PAGE} elements`);
   const fonts = new Set<string>();
@@ -47,7 +47,7 @@ export function sanitizeSvg(source: string): { svg: string; fonts: string[] } {
     if (el.hasAttribute("font-family")) fonts.add(el.getAttribute("font-family")!.replace(/['"]/g, ""));
   }
   // Fabric flattens tspans and loses their placement. Preserve explicit runs as
-  // individual editable text layers (including Lumio's own SVG text export).
+  // individual editable text layers (including PosterMaker's own SVG text export).
   for (const text of [...doc.querySelectorAll("text")]) {
     const spans = [...text.children];
     if (!spans.length) continue;
@@ -73,7 +73,7 @@ export async function importSvg(file: File, size: { width: number; height: numbe
   const parsed = await loadSVGFromString(svg);
   const objects: FabricObject[] = [];
   for (const obj of parsed.objects) {
-    if (!obj) throw new Error("Some SVG elements could not be imported");
+    if (!obj) throw new Error("بعضی عناصر SVG وارد نشدند");
     // SVG text normally becomes FabricText, which has no editing controls.
     const editable = obj instanceof FabricText ? await IText.fromObject({ ...obj.toObject(), type: "IText" }) : obj;
     editable.set({ id: uid(), name: obj instanceof FabricText ? "SVG text" : `SVG ${obj.type}` });

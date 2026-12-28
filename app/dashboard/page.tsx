@@ -1,10 +1,13 @@
+import { redirect } from "next/navigation";
+import { hasStudioAccess } from "@/lib/server/panel-access";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Dashboard } from "@/components/dashboard/dashboard";
 import { Spinner } from "@/components/ui/input";
+import { isPanelOwner } from "@/lib/server/panel-users";
 import { requirePageUser } from "@/lib/server/session";
 
-export const metadata: Metadata = { title: "Home" };
+export const metadata: Metadata = { title: "خانه" };
 
 export default function DashboardPage() {
   return (
@@ -22,5 +25,6 @@ export default function DashboardPage() {
 
 async function DashboardForUser() {
   const user = await requirePageUser("/dashboard");
-  return <Dashboard user={user} />;
+  if (!await hasStudioAccess(user)) redirect("/dashboard/reports");
+  return <Dashboard user={user} canManageUsers={isPanelOwner(user)} restricted={!isPanelOwner(user)} />;
 }

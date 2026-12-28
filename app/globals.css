@@ -1,5 +1,29 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "IRANSansX FaNum";
+  src: url("/fonts/iransansx-fanum-regular.woff2") format("woff2"), url("../node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IRANSansX FaNum";
+  src: url("/fonts/iransansx-fanum-medium.woff2") format("woff2"), url("../node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-500-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IRANSansX FaNum";
+  src: url("/fonts/iransansx-fanum-bold.woff2") format("woff2"), url("../node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+}
+
 @theme {
   --color-ink-950: #0f0d1a;
   --color-ink-900: #1b1830;
@@ -18,8 +42,8 @@
   --color-brand-700: #6425d0;
   --color-coral-500: #ff6b57;
   --color-danger-600: #dc2626;
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: "IRANSansX FaNum", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
   --color-lumio-teal: #00c4cc;
   --color-lumio-teal-dark: #007d85;
   --color-lumio-teal-light: #e6fbfc;
@@ -175,6 +199,11 @@ body {
   font-family: var(--font-sans);
 }
 
+input:is([type="email"], [type="password"], [type="url"], [type="number"], [type="tel"]) {
+  direction: ltr;
+  text-align: left;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -206,4 +235,77 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The viewport follows the phone; the artwork keeps its design ratio. */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .poster-presentation {
+    height: 100dvh;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    place-items: center;
+    background: var(--poster-surround, white);
+  }
+}
+
+/* The phone viewport belongs to the poster, not to a frame around it. */
+.poster-presentation { background: var(--poster-surround); }
+/* Suppress the native touch flash without removing keyboard focus indication. */
+.poster-choice-cards, .poster-choice-cards * { -webkit-tap-highlight-color: transparent; }
+.poster-choice-cards label { touch-action: manipulation; }
+.poster-presentation-form { max-width: calc(100dvh * var(--poster-ratio)); }
+.poster-frame .poster-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1050px) {
+  .poster-responsive .poster-presentation-form { max-width: none; }
+  .poster-responsive .poster-frame { width: 100%; height: 100dvh; }
+}
+
+/* Keep the last complete story page painted while the next one is prepared offscreen. */
+.poster-story-presentation { transition: background-color 200ms ease; }
+.poster-story-stack { position: relative; display: grid; isolation: isolate; }
+.poster-story-layer { grid-area: 1 / 1; position: relative; min-width: 0; outline: none; transition-property: none; }
+.poster-story-layer[data-story-layer="waiting"] { opacity: 0; pointer-events: none; }
+.poster-story-layer[data-story-layer="active"],
+.poster-story-layer[data-story-layer="entering"] { z-index: 1; }
+.poster-story-layer[data-story-layer="entering"] { animation: poster-story-in 200ms ease-out both; }
+@keyframes poster-story-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .poster-story-presentation { transition: none; }
+  .poster-story-layer[data-story-layer="entering"] { animation: none; }
+}
+
+/* Pair-specific transitions share their motion with editor thumbnails. */
+.poster-transition-stage, .poster-transition-sample { --poster-travel: -100%; overflow: hidden; }
+.poster-transition-stage[data-page-direction="back"] { --poster-travel: 100%; }
+.poster-transition-stage[data-page-effect="none"] > [data-story-layer="entering"] { animation: none; }
+:is(.poster-transition-stage > [data-story-layer="entering"], .poster-transition-sample[data-playing] > .poster-transition-card) {
+  --poster-effect-time: 360ms;
+}
+[data-page-effect="dissolve"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-story-in; }
+[data-page-effect="slide"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-slide; }
+[data-page-effect="circle"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-circle; }
+[data-page-effect="color"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-color-wipe; }
+[data-page-effect="line"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-line; }
+[data-page-effect="flow"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-flow; }
+[data-page-effect="stack"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-stack-in; }
+[data-page-effect="chop"] > :is([data-story-layer="entering"], .poster-transition-card) { --poster-effect: poster-chop; }
+.poster-transition-stage:not([data-page-effect="legacy"]):not([data-page-effect="none"]) > [data-story-layer="entering"],
+.poster-transition-sample[data-playing] > .poster-transition-card {
+  animation: var(--poster-effect, poster-story-in) var(--poster-effect-time, 360ms) cubic-bezier(.2,.7,.25,1) both;
+}
+.poster-transition-stage[data-page-effect="slide"] > [data-story-layer="outgoing"] {
+  animation: poster-slide-out 360ms cubic-bezier(.2,.7,.25,1) both;
+}
+@keyframes poster-slide { from { transform: translateX(var(--poster-travel)); } }
+@keyframes poster-slide-out { to { transform: translateX(calc(-1 * var(--poster-travel))); } }
+@keyframes poster-circle { from { clip-path: circle(0% at center); } to { clip-path: circle(72% at center); } }
+@keyframes poster-line { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes poster-color-wipe { 0% { clip-path: inset(0 0 0 100%); filter: sepia(1) hue-rotate(210deg) saturate(3); } 75% { clip-path: inset(0); } 100% { filter: none; clip-path: inset(0); } }
+@keyframes poster-flow { from { opacity: 0; transform: translateX(calc(.28 * var(--poster-travel))); filter: blur(7px); } }
+@keyframes poster-stack-in { from { opacity: 0; transform: translateY(28%) scale(.91); } }
+@keyframes poster-chop { from { clip-path: polygon(130% 0,100% 0,100% 100%,100% 100%); } to { clip-path: polygon(0 0,100% 0,100% 100%,-30% 100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .poster-transition-stage[data-page-effect] > :is([data-story-layer="entering"],[data-story-layer="outgoing"]),
+  .poster-transition-sample[data-playing] > .poster-transition-card { animation: none !important; }
 }

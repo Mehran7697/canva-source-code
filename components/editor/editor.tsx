@@ -1,15 +1,16 @@
 "use client";
 
 import {
+  Braces,
   Check,
   CircleAlert,
   CloudUpload,
   FileSpreadsheet,
   Download,
+  Eye,
   History,
   Home,
   Keyboard,
-  Layers,
   LayoutTemplate,
   PaintBucket,
   Palette,
@@ -30,36 +31,44 @@ import { api, ApiError } from "@/lib/api-client";
 import type { DesignDoc } from "@/lib/design/types";
 import { Button, IconButton } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/input";
-import { LogoMark } from "@/components/ui/logo";
 import { ContextToolbar } from "./context-toolbar";
 import { DownloadDialog, ResizeDialog, ShareDialog, ShortcutsDialog } from "./dialogs";
 import { EditorContext, type EditorContextValue } from "./editor-context";
-import { LINES, SHAPES, TEXT_PRESETS } from "./elements";
+import { isPosterShare } from "@/lib/design/navigation";
+import { ELEMENT_CATEGORIES, TEXT_PRESETS } from "./elements";
+import { findCatalogIcon } from "./icon-catalog";
 import { EditorEngine, type EngineState } from "./engine";
 import { renderThumbnail } from "./fabric-setup";
-import { AiPanel, BackgroundPanel, BrandKitPanel, DRAG_MIME, ElementsPanel, HistoryPanel, LayersPanel, TemplatesPanel, TextPanel, UploadsPanel, type DragPayload } from "./panels";
+import { AiPanel, BackgroundPanel, BrandKitPanel, DRAG_MIME, ElementsPanel, HistoryPanel, TemplatesPanel, TextPanel, UploadsPanel, type DragPayload } from "./panels";
+import { hasPageTransitions } from "@/lib/design/page-transitions";
+import { isGuidedEvent } from "@/lib/design/guided-event";
 import { PageStrip } from "./page-strip";
+import { FocusedCampaign } from "./focused-campaign";
+import { PositionPanel } from "./position-panel";
+import { SelectionActions } from "./selection-actions";
+import { SelectionInspector } from "./selection-inspector";
 import { useShortcuts } from "./use-shortcuts";
+import { VariablesPanel } from "./variables-panel";
 import { uploadImage } from "./uploads";
 import { text as textBuilder } from "@/lib/design/builders";
 
-export type EditorDesign = { id: string; title: string; doc: DesignDoc; shareToken: string | null; revision: number };
+export type EditorDesign = { id: string; title: string; doc: DesignDoc; shareToken: string | null; revision: number; publicPublishing?: boolean; canPublish?: boolean };
 
 const BulkPanel = dynamic(() => import("./bulk-panel").then((module) => module.BulkPanel));
 
-type PanelId = "templates" | "elements" | "text" | "uploads" | "bulk" | "brand" | "ai" | "background" | "layers" | "history";
+type PanelId = "templates" | "variables" | "elements" | "text" | "uploads" | "bulk" | "brand" | "ai" | "background" | "position" | "history";
 
 const PANELS: { id: PanelId; label: string; icon: typeof Shapes }[] = [
-  { id: "templates", label: "Templates", icon: LayoutTemplate },
-  { id: "elements", label: "Elements", icon: Shapes },
-  { id: "text", label: "Text", icon: Type },
-  { id: "uploads", label: "Uploads", icon: UploadIcon },
-  { id: "bulk", label: "Bulk create", icon: FileSpreadsheet },
-  { id: "brand", label: "Brand Kit", icon: Palette },
-  { id: "ai", label: "AI Studio", icon: Sparkles },
-  { id: "background", label: "Background", icon: PaintBucket },
-  { id: "layers", label: "Layers", icon: Layers },
-  { id: "history", label: "History", icon: History },
+  { id: "templates", label: "قالب‌ها", icon: LayoutTemplate },
+  { id: "variables", label: "متغیرها", icon: Braces },
+  { id: "elements", label: "عناصر", icon: Shapes },
+  { id: "text", label: "متن", icon: Type },
+  { id: "uploads", label: "بارگذاری‌ها", icon: UploadIcon },
+  { id: "bulk", label: "ساخت گروهی", icon: FileSpreadsheet },
+  { id: "brand", label: "هویت بصری برند", icon: Palette },
+  { id: "ai", label: "استودیوی هوش مصنوعی", icon: Sparkles },
+  { id: "background", label: "پس‌زمینه", icon: PaintBucket },
+  { id: "history", label: "تاریخچه", icon: History },
 ];
 
 type SaveStatus = "saved" | "saving" | "unsaved" | "error" | "conflict";
@@ -75,6 +84,7 @@ const EMPTY_STATE: EngineState = {
   activePage: 0,
   pages: [],
   selection: null,
+  posterFields: [],
   layers: [],
   canUndo: false,
   canRedo: false,
@@ -87,6 +97,9 @@ export function Editor({ design }: { design: EditorDesign }) {
   const [engine, setEngine] = useState<EditorEngine | null>(null);
   const [title, setTitle] = useState(design.title);
   const [panel, setPanel] = useState<PanelId | null>("templates");
+  const guidedDesign = isGuidedEvent(design.doc.pages);
+  const [advancedMode, setAdvancedMode] = useState(false);
+  const focusedMode = guidedDesign && !advancedMode;
   const [dialog, setDialog] = useState<"download" | "share" | "resize" | "shortcuts" | null>(null);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -147,7 +160,7 @@ export function Editor({ design }: { design: EditorDesign }) {
       }
       s.failures++;
       setStatus("error");
-      if (s.failures === 1) notify(err instanceof Error ? `Couldn't save: ${err.message}` : "Couldn't save", "error");
+      if (s.failures === 1) notify(err instanceof Error ? `Couldn't save: ${err.message}` : "ذخیره نشد", "error");
       return false;
     } finally {
       s.saving = false;
@@ -201,9 +214,9 @@ export function Editor({ design }: { design: EditorDesign }) {
             current.base = remote.revision;
             setTitle(remote.title);
             savedTitle.current = remote.title;
-            notify("Latest design changes loaded");
+            notify("آخرین تغییرات طرح بارگذاری شد");
           }
-        } else if (status.title !== savedTitle.current && document.activeElement?.getAttribute("aria-label") !== "Design title") {
+        } else if (status.title !== savedTitle.current && document.activeElement?.id !== "editor-design-title") {
           setTitle(status.title);
           savedTitle.current = status.title;
         }
@@ -219,22 +232,26 @@ export function Editor({ design }: { design: EditorDesign }) {
   }, [design.id, notify]);
 
   // ------------------------------------------------------------ engine lifecycle
-  // While true, the page refits whenever the workspace changes size; any manual zoom turns it off.
-  const autoFit = useRef(true);
-  const fit = useCallback((eng: EditorEngine | null = engineRef.current) => {
+  // Fit and Fill follow workspace size; manual zoom turns both modes off.
+  const autoFit = useRef<"fit" | "fill" | null>("fit");
+  const fit = useCallback((eng: EditorEngine | null = engineRef.current, mode: "fit" | "fill" = "fit") => {
     const el = scrollRef.current;
-    if (!eng || !el) return;
-    autoFit.current = true;
+    if (!eng || !el || !el.clientWidth || !el.clientHeight) return;
+    autoFit.current = mode;
     const inner = el.firstElementChild as HTMLElement | null;
     const pad = inner ? parseFloat(getComputedStyle(inner).paddingLeft) || 0 : 0;
-    eng.setZoom(eng.fitZoom(el.clientWidth, el.clientHeight, pad + 8));
+    eng.setZoom(eng.fitZoom(el.clientWidth, el.clientHeight, pad + 8, mode));
+    if (mode === "fill") requestAnimationFrame(() => {
+      if (autoFit.current !== "fill" || scrollRef.current !== el) return;
+      el.scrollTo({ left: (el.scrollWidth - el.clientWidth) / 2, top: (el.scrollHeight - el.clientHeight) / 2 });
+    });
   }, []);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      if (autoFit.current) fit();
+      if (autoFit.current) fit(engineRef.current, autoFit.current);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -265,6 +282,45 @@ export function Editor({ design }: { design: EditorDesign }) {
 
   const subscribe = useCallback((cb: () => void) => (engine ? engine.subscribe(cb) : () => undefined), [engine]);
   const state = useSyncExternalStore(subscribe, () => engine?.getState() ?? EMPTY_STATE, () => EMPTY_STATE);
+  const positionPanelRef = useRef<HTMLElement>(null);
+
+  // The same canvas is moved back from the focused preview to the professional host.
+  useEffect(() => {
+    if (focusedMode || !engine) return;
+    const frame = requestAnimationFrame(() => fit(engine));
+    return () => cancelAnimationFrame(frame);
+  }, [focusedMode, engine, fit]);
+
+  useEffect(() => {
+    if (panel !== "position" || !engine) return;
+    const canvas = engine.canvas;
+    const close = () => {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && positionPanelRef.current?.contains(focused)) focused.blur();
+      setPanel((current) => current === "position" ? null : current);
+    };
+    const closeOnCanvas = canvas.on("mouse:down:before", ({ target }) => {
+      if (!target || target !== canvas.getActiveObject()) close();
+    });
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || positionPanelRef.current?.contains(event.target) ||
+          canvas.upperCanvasEl === event.target || event.target.closest("[data-selection-actions]")) return;
+      close();
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !(event.target instanceof HTMLInputElement)) close();
+    };
+    document.addEventListener("pointerdown", closeOnOutside, true);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      closeOnCanvas();
+      document.removeEventListener("pointerdown", closeOnOutside, true);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [engine, panel]);
+  useEffect(() => {
+    if (panel === "position" && !state.selection) setPanel(null);
+  }, [panel, state.selection]);
 
   // Refit when the design is resized.
   const lastSize = useRef(`${design.doc.width}x${design.doc.height}`);
@@ -272,20 +328,20 @@ export function Editor({ design }: { design: EditorDesign }) {
     const key = `${state.width}x${state.height}`;
     if (state.ready && key !== lastSize.current) {
       lastSize.current = key;
-      fit();
+      fit(engineRef.current, autoFit.current ?? "fit");
     }
   }, [state.width, state.height, state.ready, fit]);
 
   // ------------------------------------------------------------ title
   async function saveTitle(next: string) {
-    const clean = next.trim().slice(0, 120) || "Untitled design";
+    const clean = next.trim().slice(0, 120) || "طرح بدون عنوان";
     setTitle(clean);
     if (clean === savedTitle.current) return;
     try {
       await api(`/api/designs/${design.id}`, { method: "PATCH", json: { title: clean } });
       savedTitle.current = clean;
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not rename", "error");
+      notify(err instanceof Error ? err.message : "نام تغییر نکرد", "error");
     }
   }
 
@@ -295,7 +351,7 @@ export function Editor({ design }: { design: EditorDesign }) {
     const scroller = scrollRef.current;
     const host = hostRef.current;
     if (!eng || !scroller || !host) return;
-    autoFit.current = false;
+    autoFit.current = null;
     const before = host.getBoundingClientRect();
     const z = eng.getZoom();
     const sx = (clientX - before.left) / z;
@@ -341,7 +397,7 @@ export function Editor({ design }: { design: EditorDesign }) {
           const upload = await uploadImage(file);
           await eng.addImage(upload.url, upload.name, at);
         } catch (err) {
-          notify(err instanceof Error ? err.message : "Upload failed", "error");
+          notify(err instanceof Error ? err.message : "بارگذاری انجام نشد", "error");
         }
       }
     },
@@ -364,16 +420,23 @@ export function Editor({ design }: { design: EditorDesign }) {
     const payload = JSON.parse(raw) as DragPayload;
     const { width, height } = eng.size;
     if (payload.kind === "image") {
-      void eng.addImage(payload.url, payload.name, at).catch(() => notify("Could not add image", "error"));
+      void eng.addImage(payload.url, payload.name, at).catch(() => notify("تصویر اضافه نشد", "error"));
       return;
     }
-    const source = payload.kind === "shape" ? SHAPES : payload.kind === "line" ? LINES : TEXT_PRESETS;
+    const catalogIcon = payload.kind === "icon" ? findCatalogIcon(payload.id) : undefined;
+    if (catalogIcon) {
+      void import("./insert-catalog-icon").then(({ insertCatalogIcon }) => insertCatalogIcon(eng, catalogIcon, at))
+        .catch(() => notify("آیکون اضافه نشد", "error"));
+      return;
+    }
+    const source = payload.kind === "text" ? TEXT_PRESETS : ELEMENT_CATEGORIES.find((category) => category.id === payload.kind)?.items ?? [];
     const item = source.find((s) => s.id === payload.id);
     if (item) void eng.addSerialized([item.build(width, height)], at);
   }
 
   // System clipboard: our own copies carry a marker; images upload; plain text becomes a text box.
   useEffect(() => {
+    if (focusedMode) return;
     const isFormField = (t: EventTarget | null) =>
       t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "SELECT"].includes(t.tagName) || (t.tagName === "TEXTAREA" && !t.closest(".canvas-container")));
     const onCopy = (e: ClipboardEvent) => {
@@ -409,9 +472,9 @@ export function Editor({ design }: { design: EditorDesign }) {
       document.removeEventListener("cut", onCopy);
       document.removeEventListener("paste", onPaste);
     };
-  }, [addImageFiles]);
+  }, [addImageFiles, focusedMode]);
 
-  useShortcuts(engine, {
+  useShortcuts(focusedMode ? null : engine, {
     save: () => void saveNow(),
     fit: () => fit(),
     zoom: (factor) => {
@@ -428,23 +491,31 @@ export function Editor({ design }: { design: EditorDesign }) {
   const ctx = useMemo<EditorContextValue | null>(() => (engine ? { engine, state, designId: design.id, notify } : null), [engine, state, design.id, notify]);
 
   const statusView = {
-    saved: { icon: <Check size={14} />, text: "Saved" },
-    saving: { icon: <Spinner size={12} />, text: "Saving…" },
-    unsaved: { icon: <CloudUpload size={14} />, text: "Unsaved changes" },
+    saved: { icon: <Check size={14} />, text: "ذخیره شد" },
+    saving: { icon: <Spinner size={12} />, text: "در حال ذخیره…" },
+    unsaved: { icon: <CloudUpload size={14} />, text: "تغییرات ذخیره نشده" },
     error: { icon: <CircleAlert size={14} />, text: "Not saved — retrying" },
-    conflict: { icon: <CircleAlert size={14} />, text: "Changed elsewhere" },
+    conflict: { icon: <CircleAlert size={14} />, text: "از جای دیگری ویرایش شده" },
   }[status];
+  const openInteractivePreview = async () => {
+    if (!(await saveNow()) || save.current.dirty) {
+      notify("قبل از پیش‌نمایش، ذخیرهٔ طرح را کامل کنید.", "error"); return;
+    }
+    window.location.assign(`/design/${design.id}/preview`);
+  };
+  const panelLabel = panel === "position" ? "موقعیت" : PANELS.find((item) => item.id === panel)?.label;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-ink-100">
       {/* Top bar */}
       <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-to-r from-brand-700 via-brand-600 to-[#a34bd8] px-2 text-white sm:px-3">
-        <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10" aria-label="Back to home">
-          <LogoMark size={26} />
-          <Home size={16} className="hidden sm:block" />
+        <Link href="/dashboard" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white" aria-label="بازگشت به خانه">
+          <Home size={18} aria-hidden="true" />
         </Link>
         <input
-          aria-label="Design title"
+          id="editor-design-title"
+          dir="auto"
+          aria-label="عنوان طرح"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={(e) => saveTitle(e.target.value)}
@@ -457,33 +528,43 @@ export function Editor({ design }: { design: EditorDesign }) {
         <span className="hidden items-center gap-1.5 text-xs text-white/80 md:flex" role="status" aria-live="polite">
           {statusView.icon} {statusView.text}
         </span>
-        {participants.length > 0 && <span className="hidden truncate text-xs text-white/80 lg:inline" title={participants.map((person) => person.name).join(", ")}>{participants.map((person) => person.name).join(", ")} editing</span>}
-        <div className="ml-auto flex items-center gap-1">
-          <IconButton label="Undo (Ctrl+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canUndo} onClick={() => engine?.undo()}>
+        {participants.length > 0 && <span className="hidden truncate text-xs text-white/80 lg:inline" title={participants.map((person) => person.name).join(", ")}>{participants.map((person) => person.name).join(", ")} در حال ویرایش</span>}
+        <div className="ms-auto flex items-center gap-1">
+          {guidedDesign && <Button size="sm" variant="glass" disabled={!engine} onClick={() => { engine?.deselect(); setPanel("templates"); setAdvancedMode(mode => !mode); }}><LayoutTemplate size={16}/>{focusedMode ? "ویرایش حرفه‌ای" : "بازگشت به ساخت ساده"}</Button>}
+          {!focusedMode && ((design.doc.bookFestival || design.doc.storyPoster || isGuidedEvent(state.pages.map(page => page.data)) || hasPageTransitions(state.pages.map(page => page.data)))) && <Button size="sm" variant="glass" aria-label="پیش‌نمایش تعاملی" title="پیش‌نمایش تعاملی" disabled={!engine} onClick={openInteractivePreview}>
+            <Eye size={16} /><span className="hidden lg:inline">پیش‌نمایش تعاملی</span>
+          </Button>}
+          <IconButton label="بازگردانی (Ctrl+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canUndo} onClick={() => engine?.undo()}>
             <Undo2 size={17} />
           </IconButton>
-          <IconButton label="Redo (Ctrl+Shift+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canRedo} onClick={() => engine?.redo()}>
+          <IconButton label="انجام دوباره (Ctrl+Shift+Z)" className="text-white hover:bg-white/15 disabled:text-white/40" disabled={!state.canRedo} onClick={() => engine?.redo()}>
             <Redo2 size={17} />
           </IconButton>
-          <IconButton label="Resize design" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("resize")} disabled={!engine}>
+          {!focusedMode && <><IconButton label="تغییر اندازهٔ طرح" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("resize")} disabled={!engine}>
             <Scaling size={17} />
           </IconButton>
-          <IconButton label="Keyboard shortcuts (?)" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("shortcuts")}>
+          <IconButton label="میان‌برهای صفحه‌کلید (؟)" className="hidden text-white hover:bg-white/15 sm:inline-flex" onClick={() => setDialog("shortcuts")}>
             <Keyboard size={17} />
           </IconButton>
-          <Button size="sm" variant="glass" className="ml-1" onClick={() => setDialog("share")} disabled={!engine}>
-            <Share2 size={15} /> <span className="hidden sm:inline">Share</span>
-          </Button>
+          {design.canPublish !== false && <Button size="sm" variant="glass" className="ms-1" onClick={async () => {
+            if (!(await saveNow())) {
+              notify("قبل از اشتراک‌گذاری، تغییرات طرح را ذخیره کن.", "error");
+              return;
+            }
+            setDialog("share");
+          }} disabled={!engine}>
+            <Share2 size={15} /> <span className="hidden sm:inline">اشتراک‌گذاری</span>
+          </Button>}
           <Button size="sm" variant="light" onClick={() => setDialog("download")} disabled={!engine}>
-            <Download size={15} /> <span className="hidden sm:inline">Download</span>
-          </Button>
+            <Download size={15} /> <span className="hidden sm:inline">دانلود</span>
+          </Button></>}
         </div>
       </header>
 
       {status === "conflict" && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-3 bg-amber-50 px-4 py-2 text-sm text-amber-900">
           <CircleAlert size={16} />
-          This design was changed in another tab or window, so your latest edits here weren&apos;t saved.
+          این طرح در پنجره یا تب دیگری تغییر کرده و ویرایش‌های اخیر اینجا ذخیره نشده‌اند.
           <Button
             size="sm"
             variant="secondary"
@@ -492,21 +573,22 @@ export function Editor({ design }: { design: EditorDesign }) {
               window.location.reload();
             }}
           >
-            Reload latest version
+            بارگذاری آخرین نسخه
           </Button>
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+      {focusedMode && (ctx ? <EditorContext value={ctx}><FocusedCampaign onPreview={openInteractivePreview} onAdvanced={() => { engine?.deselect(); setPanel("templates"); setAdvancedMode(true); }}/></EditorContext> : <div className="flex flex-1 items-center justify-center text-brand-600"><Spinner size={24}/></div>)}
+      <div className={focusedMode ? "hidden" : "flex min-h-0 flex-1 flex-col-reverse md:flex-row"} aria-hidden={focusedMode || undefined}>
         {/* Left rail */}
-        <nav className="flex shrink-0 overflow-x-auto border-t border-ink-200 bg-white md:w-[76px] md:flex-col md:overflow-visible md:border-r md:border-t-0 md:py-2" aria-label="Editor panels">
+        <nav className="flex shrink-0 overflow-x-auto border-t border-ink-200 bg-white md:w-[76px] md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-e md:border-t-0 md:py-2" aria-label="پنل‌های ویرایشگر">
           {PANELS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setPanel((p) => (p === id ? null : id))}
               aria-pressed={panel === id}
-              className={`flex min-w-[68px] flex-col items-center gap-1 px-1 py-2 text-[11px] font-medium md:mx-1.5 md:rounded-lg ${panel === id ? "text-brand-700 md:bg-brand-50" : "text-ink-500 hover:text-ink-900"}`}
+              className={`flex min-w-[68px] shrink-0 flex-col items-center gap-1 px-1 py-2 text-[11px] font-medium md:mx-1.5 md:min-w-0 md:rounded-lg ${panel === id ? "text-brand-700 md:bg-brand-50" : "text-ink-500 hover:text-ink-900"}`}
             >
               <Icon size={20} />
               {label}
@@ -515,17 +597,20 @@ export function Editor({ design }: { design: EditorDesign }) {
         </nav>
 
         {/* Side panel */}
-        {panel && (
-          <aside className="relative max-h-[42vh] w-full shrink-0 overflow-y-auto border-t border-ink-200 bg-white p-4 md:max-h-none md:w-[320px] md:border-r md:border-t-0" aria-label={`${PANELS.find((p) => p.id === panel)?.label} panel`}>
+        {!focusedMode && panel && (
+          <aside ref={panel === "position" ? positionPanelRef : undefined}
+            className={`relative max-h-[42vh] w-full shrink-0 overflow-y-auto border-t border-ink-200 bg-white p-4 md:max-h-none md:border-e md:border-t-0 ${panel === "position" ? "z-10 shadow-pop md:w-[360px]" : "md:w-[320px]"}`}
+            id={panel === "position" ? "editor-position-panel" : undefined} aria-label={panelLabel}>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-semibold text-ink-900">{PANELS.find((p) => p.id === panel)?.label}</h2>
-              <IconButton label="Close panel" onClick={() => setPanel(null)}>
+              <h2 className="font-semibold text-ink-900">{panelLabel}</h2>
+              <IconButton label="بستن پنل" onClick={() => setPanel(null)}>
                 <X size={16} />
               </IconButton>
             </div>
             {ctx ? (
               <EditorContext value={ctx}>
                 {panel === "templates" && <TemplatesPanel />}
+                {panel === "variables" && <VariablesPanel onOpenBulk={() => setPanel("bulk")} />}
                 {panel === "ai" && <AiPanel />}
                 {panel === "elements" && <ElementsPanel />}
                 {panel === "text" && <TextPanel />}
@@ -533,7 +618,7 @@ export function Editor({ design }: { design: EditorDesign }) {
                 {panel === "bulk" && <BulkPanel />}
                 {panel === "brand" && <BrandKitPanel />}
                 {panel === "background" && <BackgroundPanel />}
-                {panel === "layers" && <LayersPanel />}
+                {panel === "position" && <PositionPanel />}
                 {panel === "history" && <HistoryPanel saveNow={saveNow} />}
               </EditorContext>
             ) : (
@@ -547,16 +632,18 @@ export function Editor({ design }: { design: EditorDesign }) {
         {/* Workspace */}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="shrink-0 border-b border-ink-200 bg-white">
-            {ctx ? (
+            {!focusedMode && ctx ? (
               <EditorContext value={ctx}>
+                <SelectionInspector />
                 <ContextToolbar onOpenBackground={() => setPanel("background")} />
               </EditorContext>
             ) : (
-              <div className="h-12" />
+              <div className="h-[88px]" />
             )}
           </div>
           <div
             ref={scrollRef}
+            dir="ltr"
             className={`canvas-checker relative min-h-0 flex-1 overflow-auto ${dropActive ? "ring-4 ring-inset ring-brand-500/50" : ""}`}
             onDragOver={(e) => {
               if (e.dataTransfer.types.includes(DRAG_MIME) || e.dataTransfer.types.includes("Files")) {
@@ -573,9 +660,15 @@ export function Editor({ design }: { design: EditorDesign }) {
               if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.workspace) engine?.deselect();
             }}
           >
-            <div data-workspace="1" className="flex min-h-full min-w-full w-max items-center justify-center p-6 sm:p-12">
+            <div data-workspace="1" className="flex min-h-full min-w-full w-max items-center justify-center p-4 sm:p-6">
               <div ref={hostRef} className="shrink-0 bg-white shadow-[0_2px_12px_rgba(15,13,26,0.12)]" />
             </div>
+            {!focusedMode && ctx && state.selection && !panning && !dialog && (
+              <EditorContext value={ctx}>
+                <SelectionActions workspaceRef={scrollRef} onManageVariables={() => setPanel("variables")} positionOpen={panel === "position"}
+                  onTogglePosition={() => setPanel((current) => current === "position" ? null : "position")} />
+              </EditorContext>
+            )}
             {panning && (
               <div
                 className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing"
@@ -601,9 +694,10 @@ export function Editor({ design }: { design: EditorDesign }) {
               </div>
             )}
           </div>
-          {ctx && (
+          {!focusedMode && ctx && (
             <EditorContext value={ctx}>
-              <PageStrip onFit={() => fit()} onManualZoom={() => (autoFit.current = false)} />
+              <PageStrip onFit={() => fit()} onFill={() => fit(engineRef.current, "fill")}
+                onManualZoom={() => { autoFit.current = null; }} zoomMode={autoFit.current} onPreview={openInteractivePreview} />
             </EditorContext>
           )}
         </main>
@@ -612,7 +706,10 @@ export function Editor({ design }: { design: EditorDesign }) {
       {ctx && (
         <EditorContext value={ctx}>
           <DownloadDialog open={dialog === "download"} onClose={() => setDialog(null)} title={title} />
-          <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} initialToken={design.shareToken} />
+          <ShareDialog open={dialog === "share" && design.canPublish !== false} onClose={() => setDialog(null)} initialToken={design.shareToken} publicPublishing={design.publicPublishing} publishRevision={async () => {
+            if (!(await saveNow()) || save.current.dirty) throw new Error("هنوز آخرین تغییرات ذخیره نشده است.");
+            return save.current.base;
+          }} hasPosterFields={state.posterFields.some((field) => field.kind !== "button")} responsivePoster={state.posterLayout === "responsive"} posterPresentation={dialog === "share" && isPosterShare({ version: 1, width: state.width, height: state.height, pages: state.pages.map((page) => page.data), posterFields: state.posterFields, posterLayout: state.posterLayout })} />
           <ResizeDialog open={dialog === "resize"} onClose={() => setDialog(null)} />
         </EditorContext>
       )}

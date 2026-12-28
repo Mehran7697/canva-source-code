@@ -7,8 +7,23 @@ import { loadFonts } from "@/lib/design/fonts";
 declare module "fabric" {
   interface FabricObject {
     id?: string;
+    elementKind?: "icon" | "shape" | "line";
     name?: string;
     locked?: boolean;
+    pageBackgroundImage?: boolean;
+    festivalPart?: string;
+    storyMock?: boolean;
+    clickTarget?: string;
+    checkInputs?: boolean;
+    showValue?: boolean;
+    posterFieldId?: string;
+    posterTextInput?: boolean;
+    posterComputed?: import("@/lib/design/poster-fields").PosterComputedText;
+    posterVisibility?: import("@/lib/design/poster-fields").PosterVisibility;
+    posterGate?: string[];
+    posterChoiceTheme?: "dark";
+    posterParticipantCounter?: boolean;
+    posterTextBindings?: import("@/lib/design/poster-fields").PosterTextBinding[];
   }
 }
 
@@ -18,7 +33,7 @@ let configured = false;
 export function configureFabric(): void {
   if (configured) return;
   configured = true;
-  FabricObject.customProperties = ["id", "name", "locked"];
+  FabricObject.customProperties = SERIALIZE_PROPS;
   Object.assign(InteractiveFabricObject.ownDefaults, {
     transparentCorners: false,
     cornerColor: "#ffffff",
@@ -31,7 +46,7 @@ export function configureFabric(): void {
   });
 }
 
-export const SERIALIZE_PROPS = ["id", "name", "locked"];
+export const SERIALIZE_PROPS = ["id", "name", "elementKind", "locked", "posterFieldId", "posterTextBindings", "posterTextInput", "posterComputed", "posterVisibility", "posterGate", "posterChoiceTheme", "posterParticipantCounter", "clickTarget", "checkInputs", "showValue", "pageBackgroundImage", "festivalPart", "storyMock"];
 
 export function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -147,8 +162,12 @@ export async function renderPageSvg(page: PageData, width: number, height: numbe
   }
 }
 
-/** Small JPEG preview, sized for dashboard cards. */
+/** Small cards remain lightweight JPEG; larger previews retain text and line detail in lossless PNG. */
 export function renderThumbnail(page: PageData, width: number, height: number, maxSize = 480): Promise<string> {
+  if (maxSize >= 640) {
+    const multiplier = Math.min(4, maxSize / Math.max(width, height));
+    return renderPage(page, width, height, { multiplier, format: "png" });
+  }
   const multiplier = Math.min(1, maxSize / Math.max(width, height));
   return renderPage(page, width, height, { multiplier, format: "jpeg", quality: 0.75 });
 }

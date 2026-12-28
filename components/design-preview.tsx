@@ -40,7 +40,7 @@ export function DesignPreview({
         cache.get(page)!.set(maxSize, url);
         if (!cancelled) setRendered({ page, size: maxSize, src: url });
       } catch (err) {
-        console.warn("Preview failed", err);
+        console.warn("پیش‌نمایش آماده نشد", err);
       }
     });
     return () => {

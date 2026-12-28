@@ -26,7 +26,7 @@ export function parseCsv(source: string): CsvData {
     } else if (c === ",") { row.push(field); field = ""; closed = false; }
     else if (c === "\n" || c === "\r") { endRow(); if (c === "\r" && text[i + 1] === "\n") i++; }
     else if (c === '"' && !field && !closed) quoted = true;
-    else if (closed || c === '"') throw new Error("Invalid CSV quoting");
+    else if (closed || c === '"') throw new Error("نویسه‌های نقل‌قول در CSV نامعتبرند");
     else field += c;
   }
   if (quoted) throw new Error("CSV contains an unclosed quoted field");
@@ -35,7 +35,7 @@ export function parseCsv(source: string): CsvData {
   if (!headers.length || headers.some((h) => !h)) throw new Error("CSV needs a non-empty header for each column");
   if (new Set(headers).size !== headers.length) throw new Error("CSV column headers must be unique");
   if (!records.length) throw new Error("CSV needs at least one data row");
-  if (records.some((r) => r.length !== headers.length)) throw new Error("Every CSV row must have the same number of columns as the header");
+  if (records.some((r) => r.length !== headers.length)) throw new Error("تعداد ستون‌های هر ردیف CSV باید با ردیف عنوان یکسان باشد");
   return { headers, rows: records };
 }
 
@@ -43,7 +43,7 @@ export function templateFields(doc: DesignDoc): string[] {
   const fields = new Set<string>();
   function visit(objects: SerializedObject[]) {
     for (const obj of objects) {
-      if (typeof obj.text === "string") for (const match of obj.text.matchAll(FIELD)) fields.add(match[1].trim());
+      if (obj.posterParticipantCounter !== true && !Array.isArray(obj.posterTextBindings) && typeof obj.text === "string") for (const match of obj.text.matchAll(FIELD)) fields.add(match[1].trim());
       if (Array.isArray(obj.objects)) visit(obj.objects as SerializedObject[]);
     }
   }
@@ -59,7 +59,7 @@ export function fillTemplate(doc: DesignDoc, data: CsvData, rowIndex: number, ma
   function visit(objects: SerializedObject[]): SerializedObject[] {
     return objects.map((obj) => {
       const next = { ...obj };
-      if (typeof obj.text === "string") {
+      if (obj.posterParticipantCounter !== true && !Array.isArray(obj.posterTextBindings) && typeof obj.text === "string") {
         next.text = obj.text.replace(FIELD, (_, key: string) => {
           const column = mapping[key.trim()];
           if (!values.has(column)) throw new Error(`Map the field "${key.trim()}" to a CSV column`);

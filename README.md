@@ -24,7 +24,7 @@ Lumio is an independent, MIT-licensed design editor you can self-host. Create gr
 - **Design health check**: Download checks selected pages for enlarged raster images, text crossing page edges or clipping masks, unavailable fonts, missing assets, and low contrast on solid backgrounds. Warnings are advisory; gradients, photos and per-character text colors need visual review.
 - **Editable SVG import**: choose a plain SVG in Uploads or drop it onto the canvas to create separate editable shape, path and text layers. Imports run locally (up to 2 MB / 2,000 elements); scripts, linked resources, embedded images, filters and unsupported SVG features are rejected with an explanation.
 - **CSV-driven templates**: Bulk create maps CSV columns to `{{field}}` placeholders in text layers, previews each row, and downloads all generated pages as PNGs in one ZIP. Supports up to 500 CSV rows, 2 MB CSV files, 2,000 output graphics and a 256 MB archive payload, with progress and cancellation.
-- **Accounts and sharing**: email/password or Google sign-in, optional email verification and password reset through SMTP, view-only share links with page comments, and "Make a copy" from a shared link.
+- **Accounts and sharing**: email/password for existing or owner-provisioned accounts, with password reset through SMTP, view-only share links with page comments, and "Make a copy" from a shared link.
 - **Team workspaces**: create a workspace, add existing users as editors or viewers, and keep team designs separate from personal designs. Editors can edit; viewers get a read-only page.
 - **Live editing**: active collaborators are shown in the editor. Saved changes from another tab or teammate load automatically within a few seconds when your copy is idle. Concurrent unsaved changes are protected by revision checks and require reloading the latest version.
 
@@ -78,6 +78,10 @@ You need [Bun](https://bun.sh) (this project uses Bun 1.4), Node.js **20.9 or ne
 
 5. Open [http://localhost:3000](http://localhost:3000) and create an account with email and password. On the first database connection, Lumio creates or updates its tables automatically through the migrations in `lib/server/db.ts`.
 
+### Optional licensed Persian font
+
+The repository intentionally does not distribute IRANSansX font files. For an installation licensed to use them, place `iransansx-fanum-regular.woff2`, `iransansx-fanum-medium.woff2` and `iransansx-fanum-bold.woff2` in `public/fonts/`. Otherwise the included open-source Vazirmatn fallback is used. Keep the licensed files outside Git.
+
 ### Run on your own server
 
 Set `DATABASE_URL` in the server environment or a private `.env` file, then run:
@@ -92,7 +96,7 @@ Keep the process running with your process manager, put an HTTPS reverse proxy i
 
 ### Deploy on Vercel
 
-Import the repository as a Next.js project. Add a reachable hosted PostgreSQL `DATABASE_URL` in Vercel's environment variables and deploy. Use a stable production domain if enabling Google sign-in; set `APP_ORIGIN` to that exact HTTPS origin and register `https://your-domain/api/auth/login` as the Google OAuth redirect URI. Preview URLs need their own matching OAuth configuration, so email/password is simplest for preview deployments. Database migrations run automatically on the first database request.
+Import the repository as a Next.js project. Add a reachable hosted PostgreSQL `DATABASE_URL` in Vercel's environment variables and deploy. Database migrations run automatically on the first database request.
 
 **Upload limit:** Lumio currently accepts images up to 10 MB, while Vercel Functions limit request and response bodies to 4.5 MB. On Vercel, uploads or image responses above that platform limit can fail; use smaller images for a short trial or change the upload/storage flow before relying on larger files. The in-memory rate limiter also applies per function instance, not across the deployment. See [Vercel's function limits](https://vercel.com/docs/functions/limitations) and [environment variable guide](https://vercel.com/docs/environment-variables).
 
@@ -103,9 +107,7 @@ Import the repository as a Next.js project. Add a reachable hosted PostgreSQL `D
 | `DATABASE_URL` | PostgreSQL connection for the app (required) |
 | `TEST_DATABASE_URL` | Optional separate database for data-layer tests. Each test creates and drops a temporary schema. If unset, those tests are skipped. Never use your production database. |
 | `DATABASE_POOL_MAX` | Maximum pooled connections per server process/function instance (default 10) |
-| `APP_ORIGIN` | Public site origin for Google OAuth redirects, such as `http://localhost:3000` (required for Google sign-in) |
-| `GOOGLE_CLIENT_ID` | Google OAuth Web application client ID (required for Google sign-in) |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth Web application client secret (required for Google sign-in) |
+| `APP_ORIGIN` | Exact public app origin used for recovery email links |
 | `SMTP_URL` | Optional SMTP connection URL for email verification and password reset; URL-encode credentials |
 | `SMTP_FROM` | Sender address for account email; also requires `APP_ORIGIN` |
 | `REMOVE_BG_API_KEY` | Optional remove.bg API key for background removal of uploaded images |
@@ -113,16 +115,14 @@ Import the repository as a Next.js project. Add a reachable hosted PostgreSQL `D
 | `OPENAI_TEXT_MODEL` | Optional text model override (default `gpt-4o-mini`) |
 | `OPENAI_IMAGE_MODEL` | Optional image model override (default `gpt-image-1-mini`) |
 
-To enable **Continue with Google**, create an OAuth Web application in Google Cloud, add `http://localhost:3000/api/auth/login` as an authorized redirect URI, and set `APP_ORIGIN`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in `.env`. For production, use your HTTPS origin and register its exact `/api/auth/login` redirect URI. Restart the server after changing these variables. Google sign-in is unavailable until all three are set. Existing accounts using an email outside Gmail or a Google Workspace domain should continue signing in with their password; they are not linked automatically.
 
-Do not commit `.env` or database credentials. `.env.example` contains only examples; it does not enable Google sign-in by itself.
+Do not commit `.env` or database credentials. `.env.example` contains only examples; it does not contain production credentials.
 
-For email verification and password reset, set `APP_ORIGIN`, `SMTP_URL`, and `SMTP_FROM`. New email accounts must verify before signing in when SMTP is enabled. Existing accounts stay verified after migration. Without SMTP, new accounts can sign in immediately and email recovery is unavailable. For AI Studio and background removal, set the provider keys on the server; the browser never receives them. These providers may bill your account. Provider-backed actions have per-user hourly limits stored in PostgreSQL.
+Public registration is disabled. To enable email password recovery, configure `APP_ORIGIN`, `SMTP_URL`, and `SMTP_FROM`. For AI Studio and background removal, set the provider keys on the server; the browser never receives them. These providers may bill your account. Provider-backed actions have per-user hourly limits stored in PostgreSQL.
 
 ### Troubleshooting
 
 - **Database connection fails:** Check that `DATABASE_URL` is set in the environment where the server runs, the database is reachable from that server, and your provider's required TLS settings are present. If migrations fail with a permission error, give the app's database user permission to create tables and indexes in its schema.
-- **Google sign-in says it is not set up:** Set all three Google variables, register the exact `/api/auth/login` redirect URI for the site origin, and restart or redeploy.
 - **Vercel returns 413 for an image:** Its function payload limit is lower than Lumio's 10 MB application limit. Try a smaller image; larger uploads require a different storage/upload flow.
 
 ## Scripts
@@ -180,7 +180,6 @@ tests/                    Vitest suites
 ## Security notes
 
 - Passwords are hashed with scrypt. Session tokens are random, stored only as SHA-256 hashes, and sent in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production).
-- Google sign-in uses the server-side authorization code flow with PKCE, state and nonce checks, and verified ID tokens. Google account IDs are stored separately from email addresses.
 - State-changing API requests must come from the same origin. Login, signup and uploads are rate-limited.
 - Uploaded file types are detected from the file contents, not the name or declared type. Uploads are served with `nosniff` and a sandboxing CSP.
 - Pages send `frame-ancestors 'none'`, `nosniff` and a strict referrer policy.

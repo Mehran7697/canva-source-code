@@ -1,9 +1,20 @@
 "use client";
 
-import { ActiveSelection, Canvas, FabricImage, FabricObject, Group, IText, Point, filters, type TPointerEventInfo } from "fabric";
+import { ActiveSelection, Canvas, FabricImage, FabricObject, Group, IText, Point, Rect, Textbox, filters, type TPointerEventInfo } from "fabric";
 import { loadFonts } from "@/lib/design/fonts";
-import { MAX_OBJECTS_PER_PAGE, newPageId, type DesignDoc, type PageBackground, type PageData, type SerializedObject } from "@/lib/design/types";
+import { MAX_OBJECTS_PER_PAGE, MAX_POSTER_FIELDS, newPageId, type DesignDoc, type PageBackground, type PageData, type PageTransitionKind, type PosterField, type SerializedObject } from "@/lib/design/types";
+import { buttonFrameWithColors, canBindPosterField, canInsertPosterText, canTypePosterText, posterButtonFrameColor, type PosterTextBinding } from "@/lib/design/poster-fields";
+import { type PosterButtonAction } from "@/lib/design/navigation";
 import { scaleObjects } from "@/lib/design/scale";
+import { editorRenderDensity } from "@/lib/design/render-quality";
+import { drawChoicePreviews } from "./choice-preview";
+import { ICONS, SHAPES } from "./elements";
+import { ICON_GROUPS } from "./icon-catalog";
+import { PERSIAN_FONT } from "@/lib/i18n";
+import { freshDragBounds, snapAxis, type SnapAnchor } from "@/lib/design/drag-snap";
+import { bindTemplateFields } from "@/lib/design/educational-templates";
+import { isGuidedEvent, guidedInsertionIndex, canRemoveGuidedPage, canMoveGuidedPage, fieldsAfterRemovingPages, newGuidedContentPage, stageForEducation, validGuidedRule, type GuidedRule } from "@/lib/design/guided-event";
+import type { EducationCategory } from "@/lib/design/educational-templates";
 import { applyLockState, backgroundFill, collectFonts, configureFabric, enlivenSafe, SERIALIZE_PROPS, uid } from "./fabric-setup";
 
 export type TextProps = {
@@ -14,14 +25,31 @@ export type TextProps = {
   underline: boolean;
   linethrough: boolean;
   textAlign: string;
+  direction: "ltr" | "rtl";
   lineHeight: number;
   charSpacing: number;
 };
 
+export type SelectionGeometryKey = "width" | "height" | "x" | "y" | "angle";
+export type SelectionGeometry = Record<SelectionGeometryKey, number>;
+
 export type SelectionInfo = {
+  geometry: SelectionGeometry | null;
+  layerId?: string;
+  generatedButton?: { caption: string; ink: string };
+  elementKind?: "icon"|"shape"|"line";
+  elementName?: string;
+  canLabel?: boolean;
+  elementLabel?: { text:string; color:string; fontSize:number };
   count: number;
   type: string;
   locked: boolean;
+  clickTarget?: string;
+  checkInputs?: boolean;
+  showValue?: boolean;
+  posterFieldId?: string;
+  posterTextInput?: boolean;
+  posterTextBindings?: PosterTextBinding[];
   isGroup: boolean;
   isMulti: boolean;
   isText: boolean;
@@ -33,7 +61,7 @@ export type SelectionInfo = {
   opacity: number;
   radius: number | null;
   shadow: boolean;
-  text: TextProps | null;
+  text: (TextProps & { content: string }) | null;
   box: { x: number; y: number; width: number; height: number; angle: number };
 };
 
@@ -49,6 +77,8 @@ export type EngineState = {
   activePage: number;
   pages: PageInfo[];
   selection: SelectionInfo | null;
+  posterFields: PosterField[];
+  posterLayout?: DesignDoc["posterLayout"];
   layers: LayerInfo[];
   canUndo: boolean;
   canRedo: boolean;
@@ -57,12 +87,11 @@ export type EngineState = {
 
 export type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
 
-type Snapshot = { width: number; height: number; active: number; pages: PageData[] };
+type Snapshot = { width: number; height: number; active: number; pages: PageData[]; posterFields: PosterField[]; posterLayout?: DesignDoc["posterLayout"]; bookFestival?: DesignDoc["bookFestival"]; storyPoster?: DesignDoc["storyPoster"] };
 
 type Guide = { axis: "x" | "y"; pos: number };
 
 const HISTORY_LIMIT = 100;
-const SNAP_PX = 6;
 const PASTE_OFFSET = 24;
 
 function stripOrigin(objects: SerializedObject[]): SerializedObject[] {
@@ -83,8 +112,78 @@ function typeOf(obj: FabricObject): string {
   return (obj.constructor as typeof FabricObject).type?.toLowerCase() ?? obj.type.toLowerCase();
 }
 
+const ELEMENT_LABEL_NAME="__focusedElementLabel";
+const SHAPE_NAMES=new Set(SHAPES.map(item=>item.label));
+const ICON_NAMES=new Set([...ICONS.map(item=>item.label),...ICON_GROUPS.flatMap(group=>group.items.map(item=>item.label))]);
+function elementKindOf(object: FabricObject): SelectionInfo["elementKind"] {
+  if (object.elementKind) return object.elementKind;
+  const type=typeOf(object);
+  if(type==="line")return "line";
+  if(object instanceof Group && object.name && ICON_NAMES.has(object.name) && object.getObjects().every(child=>child.name===object.name))return "icon";
+  if(type==="path" && object.name && ICON_NAMES.has(object.name) && !SHAPE_NAMES.has(object.name))return "icon";
+  if(["rect","circle","ellipse","triangle","polygon","polyline","path"].includes(type))return "shape";
+  return undefined;
+}
+function labelOf(object: FabricObject): Textbox|undefined {
+  return object instanceof Group ? object.getObjects().find((child):child is Textbox=>child instanceof Textbox && child.name===ELEMENT_LABEL_NAME) : undefined;
+}
+function canLabelElement(object:FabricObject):boolean {
+  const kind=elementKindOf(object);
+  return !object.locked && !object.posterFieldId && !object.clickTarget && !object.posterTextInput && !object.posterTextBindings?.length && !object.posterParticipantCounter && (kind==="shape"||kind==="icon") && object.width>0 && object.height>0;
+}
+function iconColorOf(object:FabricObject):string|null {
+  if(object instanceof Group){for(const child of object.getObjects())if(child.name!==ELEMENT_LABEL_NAME){const color=iconColorOf(child);if(color)return color;}return null;}
+  for(const color of [object.stroke,object.fill])if(typeof color==="string"&&/^#[a-f0-9]{3,8}$/i.test(color))return color;
+  return null;
+}
+function labelDefaultColor(object:FabricObject):string {
+  const fillOf=(o:FabricObject):string|null=>{
+    if(o.name===ELEMENT_LABEL_NAME)return null;
+    if(o instanceof Group){for(const child of o.getObjects()){const fill=fillOf(child);if(fill)return fill;}return null;}
+    return typeof o.fill==="string" && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(o.fill)?o.fill:null;
+  };
+  const raw=fillOf(object);
+  if(!raw)return "#111827";
+  const hex=raw.length===4?raw.slice(1).split("").map(c=>c+c).join(""):raw.slice(1);
+  const [red,green,blue]=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16));
+  return .299*red+.587*green+.114*blue<145?"#ffffff":"#111827";
+}
 function solidColor(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+// Preserve Fabric's native click-to-deselect and marquee selection behavior.
+class EditorCanvas extends Canvas {
+  // Use Fabric’s own Retina pipeline so hit testing, controls and transforms stay in logical coordinates.
+  private displayDensity?: number;
+  private choicePreview?: (ctx:CanvasRenderingContext2D,object:FabricObject)=>void;
+
+  setChoicePreview(draw:(ctx:CanvasRenderingContext2D,object:FabricObject)=>void):void { this.choicePreview=draw; }
+
+  // Render the live choice artwork immediately after its own frame, respecting layer order.
+  override _renderObjects(ctx:CanvasRenderingContext2D, objects:FabricObject[]):void {
+    if (ctx!==this.getContext() || !this.choicePreview) { super._renderObjects(ctx,objects); return; }
+    for (const object of objects) if (object) {
+      object.render(ctx);
+      if (object.posterFieldId || object instanceof Group) this.choicePreview(ctx,object);
+    }
+  }
+
+  override getRetinaScaling(): number {
+    return this.enableRetinaScaling ? this.displayDensity ?? super.getRetinaScaling() : 1;
+  }
+
+  setRenderDimensions(width: number, height: number): void {
+    const previous = this.getRetinaScaling();
+    const density = editorRenderDensity(width, height, super.getRetinaScaling());
+    this.displayDensity = density;
+    if (this.getWidth() !== width || this.getHeight() !== height || previous !== density) {
+      this.setDimensions({ width, height });
+      // Fabric also allocates a separate pixel hit-test canvas using this ratio.
+      if (previous !== density) this.setTargetFindTolerance(this.targetFindTolerance);
+    } else this.calcOffset();
+  }
+
 }
 
 /**
@@ -92,20 +191,26 @@ function solidColor(value: unknown): string | null {
  * compact immutable state snapshot; all mutations go through methods here.
  */
 export class EditorEngine {
-  readonly canvas: Canvas;
+  readonly canvas: EditorCanvas;
   private width: number;
   private height: number;
   private pages: PageData[];
+  private posterFields: PosterField[];
+  private posterLayout?: DesignDoc["posterLayout"];
+  private bookFestival?: DesignDoc["bookFestival"];
+  private storyPoster?: DesignDoc["storyPoster"];
   private active = 0;
   private zoom = 1;
+  private focusedLayout = false;
   private past: string[] = [];
   private future: string[] = [];
   private current = "";
   private loading = false;
   private loadToken = 0;
+  private backgroundRequest = 0;
   private clipboard: SerializedObject[] = [];
   private guides: Guide[] = [];
-  private snapCache: { xs: number[]; ys: number[] } | null = null;
+  private snapCache: { target: FabricObject; xs: number[]; ys: number[]; xAnchor?: SnapAnchor; yAnchor?: SnapAnchor } | null = null;
   private listeners = new Set<() => void>();
   private state: EngineState;
   private revision = 0;
@@ -117,10 +222,15 @@ export class EditorEngine {
     this.width = doc.width;
     this.height = doc.height;
     this.pages = doc.pages.map((p) => ({ ...p, objects: p.objects.map((o) => ({ ...o })) }));
+    this.posterFields = doc.posterFields ?? [];
+    this.posterLayout = doc.posterLayout;
+    this.bookFestival = doc.bookFestival;
+    this.storyPoster = doc.storyPoster;
     this.onDocChange = onDocChange;
-    this.canvas = new Canvas(el, {
+    this.canvas = new EditorCanvas(el, {
       width: doc.width,
       height: doc.height,
+      enableRetinaScaling: true,
       preserveObjectStacking: true,
       renderOnAddRemove: false,
       stopContextMenu: true,
@@ -130,6 +240,7 @@ export class EditorEngine {
       selectionLineWidth: 1,
       controlsAboveOverlay: true,
     });
+    this.canvas.setChoicePreview((ctx,object)=>drawChoicePreviews(ctx,[object],this.posterFields,Boolean(this.pages[this.active]?.flowRole)));
     this.state = this.buildState(false);
     this.bindEvents();
   }
@@ -182,6 +293,8 @@ export class EditorEngine {
       activePage: this.active,
       pages: this.pages.map((p) => ({ id: p.id, name: p.name, background: p.background, data: p })),
       selection: this.selectionInfo(),
+      posterFields: this.posterFields,
+      posterLayout: this.posterLayout,
       layers,
       canUndo: this.past.length > 0,
       canRedo: this.future.length > 0,
@@ -197,24 +310,51 @@ export class EditorEngine {
     const first = isMulti ? objects[0] : active;
     const leaf = first instanceof Group && !(first instanceof ActiveSelection) ? first.getObjects()[0] ?? first : first;
     const isText = !isMulti && active instanceof IText;
+    const button = !isMulti && this.posterFields.find((field) => field.id === active.posterFieldId && field.kind === "button")?.button;
+    const frameColor = button && active instanceof Group ? posterButtonFrameColor({
+      type: active.type,
+      objects: active.getObjects().map((child) => ({ type: child.type, name: child.name, fill: child.fill })),
+    }) : undefined;
+    const buttonCaption = !isMulti && active instanceof Group ? active.getObjects().find((child) =>
+      child instanceof IText && child.name === "__posterButtonCaption") : undefined;
     const box = active.getBoundingRect();
+    const kind = !isMulti ? elementKindOf(active) : undefined;
+    const label = !isMulti ? labelOf(active) : undefined;
     return {
+      layerId: isMulti ? undefined : active.id,
+      geometry: isMulti ? null : {
+        x: box.left, y: box.top, width: Math.abs(active.width * active.scaleX),
+        height: Math.abs(active.height * active.scaleY), angle: active.angle ?? 0,
+      },
+      generatedButton: buttonCaption instanceof IText
+        ? { caption: buttonCaption.text, ink: solidColor(buttonCaption.fill) ?? "#25123a" } : undefined,
+      elementKind:kind,
+      elementName:!isMulti?active.name:undefined,
+      canLabel:!isMulti&&canLabelElement(active),
+      elementLabel:label?{text:label.text,color:solidColor(label.fill)??"#111827",fontSize:label.fontSize}:undefined,
       count: objects.length,
       type: isMulti ? "selection" : typeOf(active),
       locked: objects.length > 0 && objects.every((o) => o.locked),
+      clickTarget: active.clickTarget,
+      checkInputs: active.checkInputs,
+      showValue: active.showValue,
+      posterFieldId: !isMulti && this.posterFields.some((field) => field.id === active.posterFieldId) ? active.posterFieldId : undefined,
+      posterTextInput: isText ? active.posterTextInput : undefined,
+      posterTextBindings: isText ? active.posterTextBindings : undefined,
       isGroup: !isMulti && active instanceof Group,
       isMulti,
       isText,
       isImage: !isMulti && active instanceof FabricImage,
       isLine: !isMulti && typeOf(active) === "line",
-      fill: solidColor(leaf?.fill),
+      fill: frameColor || (button && button.color) || (kind==="icon"?iconColorOf(active):null) || solidColor(leaf?.fill),
       stroke: solidColor(leaf?.stroke),
       strokeWidth: leaf?.strokeWidth ?? 0,
       opacity: active.opacity ?? 1,
-      radius: !isMulti && typeOf(active) === "rect" ? ((active as FabricObject & { rx?: number }).rx ?? 0) : null,
+      radius: !isMulti && kind!=="icon" && typeOf(leaf) === "rect" ? ((leaf as FabricObject & { rx?: number }).rx ?? 0) : null,
       shadow: !!first?.shadow,
       text: isText
         ? {
+            content: (active as IText).text,
             fontFamily: (active as IText).fontFamily,
             fontSize: (active as IText).fontSize,
             fontWeight: (active as IText).fontWeight,
@@ -222,6 +362,7 @@ export class EditorEngine {
             underline: (active as IText).underline,
             linethrough: (active as IText).linethrough,
             textAlign: (active as IText).textAlign,
+            direction: (active as IText).direction === "rtl" ? "rtl" : "ltr",
             lineHeight: (active as IText).lineHeight,
             charSpacing: (active as IText).charSpacing,
           }
@@ -237,9 +378,11 @@ export class EditorEngine {
     c.on("object:modified", () => this.commit());
     c.on("text:editing:exited", () => this.commit());
     c.on("text:changed", () => this.emit());
-    c.on("selection:created", () => this.emit());
-    c.on("selection:updated", () => this.emit());
+    const selectionChanged = () => { const object=c.getActiveObject(); if (object) this.applyFocusedLayout(object); this.emit(); };
+    c.on("selection:created", selectionChanged);
+    c.on("selection:updated", selectionChanged);
     c.on("selection:cleared", () => this.emit());
+    c.on("before:transform", () => { this.snapCache = null; this.guides = []; });
     c.on("object:moving", (e) => this.snap(e.target));
     c.on("object:scaling", () => this.emit());
     c.on("mouse:up", () => {
@@ -249,11 +392,13 @@ export class EditorEngine {
         c.requestRenderAll();
       }
     });
-    c.on("after:render", ({ ctx }) => this.drawGuides(ctx));
+    c.on("after:render", ({ ctx }) => {
+      this.drawGuides(ctx);
+    });
   }
 
   private snap(target: FabricObject): void {
-    if (!this.snapCache) {
+    if (!this.snapCache || this.snapCache.target !== target) {
       const moving = new Set(this.canvas.getActiveObjects());
       moving.add(target);
       const xs = [0, this.width / 2, this.width];
@@ -264,20 +409,20 @@ export class EditorEngine {
         xs.push(b.left, b.left + b.width / 2, b.left + b.width);
         ys.push(b.top, b.top + b.height / 2, b.top + b.height);
       }
-      this.snapCache = { xs, ys };
+      this.snapCache = { target, xs: [...new Set(xs)], ys: [...new Set(ys)] };
     }
-    const threshold = SNAP_PX / this.zoom;
-    const b = target.getBoundingRect();
-    const best = (edges: number[], candidates: number[]) => {
-      let delta = Infinity;
-      for (const e of edges) for (const c of candidates) if (Math.abs(c - e) < Math.abs(delta)) delta = c - e;
-      return Math.abs(delta) <= threshold ? delta : 0;
-    };
-    const dx = best([b.left, b.left + b.width / 2, b.left + b.width], this.snapCache.xs);
-    const dy = best([b.top, b.top + b.height / 2, b.top + b.height], this.snapCache.ys);
-    if (dx) target.set("left", target.left + dx);
-    if (dy) target.set("top", target.top + dy);
-    target.setCoords();
+    // Fabric fires object:moving before updating aCoords. Refresh the bounds
+    // at this event's actual pointer position, not the previous drawn frame.
+    const b = freshDragBounds(target);
+    const x = snapAxis([b.left, b.left + b.width / 2, b.left + b.width], this.snapCache.xs, this.zoom, this.snapCache.xAnchor, target.lockMovementX);
+    const y = snapAxis([b.top, b.top + b.height / 2, b.top + b.height], this.snapCache.ys, this.zoom, this.snapCache.yAnchor, target.lockMovementY);
+    this.snapCache.xAnchor = x.anchor;
+    this.snapCache.yAnchor = y.anchor;
+    if (x.delta || y.delta) {
+      // Apply canvas-space changes in the correct coordinate plane.
+      target.setXY(target.getXY().add(new Point(x.delta, y.delta)));
+      target.setCoords();
+    }
     const nb = target.getBoundingRect();
     const eps = 0.5;
     const guides: Guide[] = [];
@@ -323,7 +468,7 @@ export class EditorEngine {
   }
 
   private snapshot(): string {
-    const snap: Snapshot = { width: this.width, height: this.height, active: this.active, pages: this.pages };
+    const snap: Snapshot = { width: this.width, height: this.height, active: this.active, pages: this.pages, posterFields: this.posterFields, posterLayout: this.posterLayout, bookFestival: this.bookFestival, storyPoster: this.storyPoster };
     return JSON.stringify(snap);
   }
 
@@ -348,6 +493,10 @@ export class EditorEngine {
     this.width = snap.width;
     this.height = snap.height;
     this.pages = snap.pages;
+    this.posterFields = snap.posterFields;
+    this.posterLayout = snap.posterLayout;
+    this.bookFestival = snap.bookFestival;
+    this.storyPoster = snap.storyPoster;
     this.active = Math.min(snap.active, snap.pages.length - 1);
     this.current = serialized;
     this.revision++;
@@ -358,6 +507,7 @@ export class EditorEngine {
   }
 
   async undo(): Promise<void> {
+    if (this.loading || this.disposed) return;
     this.exitEditing();
     const prev = this.past.pop();
     if (prev === undefined) return;
@@ -366,6 +516,7 @@ export class EditorEngine {
   }
 
   async redo(): Promise<void> {
+    if (this.loading || this.disposed) return;
     this.exitEditing();
     const next = this.future.pop();
     if (next === undefined) return;
@@ -375,7 +526,16 @@ export class EditorEngine {
 
   toDoc(): DesignDoc {
     this.flush();
-    return { version: 1, width: this.width, height: this.height, pages: this.pages };
+    return {
+      version: 1,
+      width: this.width,
+      height: this.height,
+      pages: this.pages,
+      ...(this.posterFields.length > 0 ? { posterFields: this.posterFields } : {}),
+      ...(this.posterLayout ? { posterLayout: this.posterLayout } : {}),
+      ...(this.bookFestival ? { bookFestival: this.bookFestival } : {}),
+      ...(this.storyPoster ? { storyPoster: this.storyPoster } : {}),
+    };
   }
 
   /** Replaces the whole document (e.g. restoring a saved version); undoable. */
@@ -386,6 +546,10 @@ export class EditorEngine {
     this.width = doc.width;
     this.height = doc.height;
     this.pages = doc.pages;
+    this.posterFields = doc.posterFields ?? [];
+    this.posterLayout = doc.posterLayout;
+    this.bookFestival = doc.bookFestival;
+    this.storyPoster = doc.storyPoster;
     this.active = 0;
     this.applyZoom();
     await this.loadPage(0);
@@ -400,6 +564,10 @@ export class EditorEngine {
     this.width = doc.width;
     this.height = doc.height;
     this.pages = doc.pages;
+    this.posterFields = doc.posterFields ?? [];
+    this.posterLayout = doc.posterLayout;
+    this.bookFestival = doc.bookFestival;
+    this.storyPoster = doc.storyPoster;
     this.active = Math.min(this.active, doc.pages.length - 1);
     this.past = [];
     this.future = [];
@@ -413,6 +581,10 @@ export class EditorEngine {
   getPage(index: number): PageData {
     if (index === this.active) this.flush();
     return this.pages[index];
+  }
+
+  get defaultPageTransition(): PageTransitionKind {
+    return this.storyPoster ? "dissolve" : "none";
   }
 
   get pageCount(): number {
@@ -443,13 +615,37 @@ export class EditorEngine {
     if (objects.length) c.add(...objects);
     c.backgroundColor = backgroundFill(page.background, this.width, this.height);
     this.guides = [];
+    this.snapCache = null;
     this.loading = false;
+    if (isGuidedEvent(this.pages)) this.flush();
     c.requestRenderAll();
   }
 
   private prepare(obj: FabricObject): void {
     if (!obj.id) obj.id = uid();
     applyLockState(obj);
+    this.applyFocusedLayout(obj);
+  }
+
+  /** A lightweight canvas view: drag and select, without resizing or text editing. */
+  setFocusedLayout(enabled: boolean): void {
+    if (this.focusedLayout === enabled || this.disposed) return;
+    this.deselect();
+    this.focusedLayout = enabled;
+    this.canvas.selection = !enabled;
+    this.canvas.selectionKey = enabled ? [] : "shiftKey";
+    for (const object of this.canvas.getObjects()) {
+      applyLockState(object);
+      this.applyFocusedLayout(object);
+    }
+    this.canvas.requestRenderAll();
+  }
+
+  private applyFocusedLayout(object: FabricObject): void {
+    if (!this.focusedLayout) return;
+    // These interaction-only flags are not part of SERIALIZE_PROPS or Fabric's artwork JSON.
+    object.hasControls = false;
+    if (object instanceof IText) object.editable = false;
   }
 
   async gotoPage(index: number): Promise<void> {
@@ -465,7 +661,9 @@ export class EditorEngine {
   async addPage(afterIndex = this.active, page?: PageData): Promise<void> {
     this.flush();
     const bg = this.pages[this.active]?.background ?? "#ffffff";
-    const newPage: PageData = page ?? { id: newPageId(), background: typeof bg === "string" ? "#ffffff" : bg, objects: [] };
+    const guided = isGuidedEvent(this.pages);
+    afterIndex = guidedInsertionIndex(this.pages, afterIndex);
+    const newPage: PageData = guided ? newGuidedContentPage({width:this.width,height:this.height}) : page ?? { id: newPageId(), background: typeof bg === "string" ? "#ffffff" : bg, objects: [] };
     this.pages = [...this.pages.slice(0, afterIndex + 1), newPage, ...this.pages.slice(afterIndex + 1)];
     this.active = afterIndex + 1;
     await this.loadPage(this.active);
@@ -473,15 +671,22 @@ export class EditorEngine {
   }
 
   async duplicatePage(index = this.active): Promise<void> {
+    if (isGuidedEvent(this.pages)) return;
     const source = this.getPage(index);
     const objects = (JSON.parse(JSON.stringify(source.objects)) as SerializedObject[]).map((o) => ({ ...o, id: uid() }));
-    await this.addPage(index, { ...source, id: newPageId(), objects });
+    await this.addPage(index, { ...source, transitionFrom: undefined, id: newPageId(), objects });
   }
 
   async deletePage(index = this.active): Promise<void> {
-    if (this.pages.length <= 1) return;
+    if (!canRemoveGuidedPage(this.pages, index)) return;
     this.flush();
-    this.pages = this.pages.filter((_, i) => i !== index);
+    const guided = isGuidedEvent(this.pages);
+    let remaining = this.pages.filter((_, i) => i !== index);
+    if (guided) {
+      this.posterFields = fieldsAfterRemovingPages(this.posterFields, [this.pages[index]], remaining);
+      remaining = remaining.map((p,i) => ({...p,flowRule:validGuidedRule(remaining,this.posterFields,i,p.flowRule)}));
+    }
+    this.pages = remaining;
     this.active = Math.max(0, Math.min(index === this.active ? index - (index > 0 ? 1 : 0) : this.active - (index < this.active ? 1 : 0), this.pages.length - 1));
     await this.loadPage(this.active);
     this.commit();
@@ -489,6 +694,7 @@ export class EditorEngine {
 
   movePage(from: number, to: number): void {
     if (from === to || to < 0 || to >= this.pages.length) return;
+    if (!canMoveGuidedPage(this.pages,from,to)) throw new Error("این جابه‌جایی ترتیب شروع، پایان یا شرط‌های مسیر را خراب می‌کند.");
     this.flush();
     const activeId = this.pages[this.active].id;
     const next = [...this.pages];
@@ -499,6 +705,26 @@ export class EditorEngine {
     this.commit();
   }
 
+  setPageTransition(fromId: string, toId: string, kind: PageTransitionKind): void {
+    if (this.loading || this.disposed) return;
+    const index = this.pages.findIndex(page => page.id === toId);
+    if (index < 1 || this.pages[index - 1].id !== fromId) return;
+    const page = this.pages[index];
+    if (page.transitionFrom?.pageId === fromId && page.transitionFrom.kind === kind) return;
+    this.pages = this.pages.map((item, i) => i === index ? { ...page, transitionFrom: { pageId: fromId, kind } } : item);
+    this.commit();
+  }
+
+  setGuidedRule(pageId: string, rule?: GuidedRule): void {
+    if(this.loading || this.disposed || !isGuidedEvent(this.pages)) return;
+    this.flush();
+    const index=this.pages.findIndex(p=>p.id===pageId);
+    if(index<0 || index===this.pages.length-1) return;
+    const valid=validGuidedRule(this.pages,this.posterFields,index,rule);
+    this.pages=this.pages.map((p,i)=>i===index?{...p,flowRule:valid}:p);
+    this.commit();
+  }
+
   renamePage(index: number, name: string): void {
     this.flush();
     this.pages = this.pages.map((p, i) => (i === index ? { ...p, name: name.slice(0, 120) || undefined } : p));
@@ -506,6 +732,8 @@ export class EditorEngine {
   }
 
   setBackground(bg: PageBackground): void {
+    ++this.backgroundRequest;
+    this.removePageBackgroundImage();
     this.flush();
     this.pages = this.pages.map((p, i) => (i === this.active ? { ...p, background: bg } : p));
     this.canvas.backgroundColor = backgroundFill(bg, this.width, this.height);
@@ -517,17 +745,28 @@ export class EditorEngine {
    * Inserts template pages after the active page (replacing it when empty),
    * scaling them to this design's size.
    */
-  async applyTemplatePages(pages: { background: PageBackground; objects: SerializedObject[] }[], size: { width: number; height: number }): Promise<void> {
+  async applyTemplatePages(pages: { id?: string; background: PageBackground; objects: SerializedObject[] }[],
+    size: { width: number; height: number }, fields: PosterField[] = []): Promise<void> {
+    if (this.loading || this.disposed || !pages.length) throw new Error("صبر کن تا صفحه آماده شود.");
     this.exitEditing();
     this.flush();
+    const guided = isGuidedEvent(this.pages);
+    const selected = this.pages[this.active];
+    if (guided && (pages.length !== 1 || !pages[0].id?.startsWith("edu-") || stageForEducation(pages[0].id.slice(4) as EducationCategory) !== selected.flowRole)) {
+      throw new Error("لطفاً قالب متناسب با مرحلهٔ فعلی انتخاب کنید.");
+    }
+    const replace = guided || selected.objects.length === 0;
+    const existing = guided ? fieldsAfterRemovingPages(this.posterFields, [selected], this.pages.filter((_, i) => i !== this.active)) : this.posterFields;
+    const bound = bindTemplateFields(pages, fields, existing);
     const to = { width: this.width, height: this.height };
-    const incoming: PageData[] = pages.map((p) => ({
-      id: newPageId(),
+    const incoming: PageData[] = bound.pages.map((p) => ({
+      id: guided ? selected.id : newPageId(),
+      ...(guided ? { name: selected.name, flowRole: selected.flowRole, transitionFrom: selected.transitionFrom } : {}),
       background: p.background,
       objects: scaleObjects(structuredClone(p.objects), size, to).map((o) => ({ ...o, id: uid() })),
     }));
-    const replace = this.pages[this.active].objects.length === 0;
     const at = replace ? this.active : this.active + 1;
+    this.posterFields = [...existing, ...bound.fields];
     this.pages = [...this.pages.slice(0, at), ...incoming, ...this.pages.slice(replace ? at + 1 : at)];
     this.active = at;
     await this.loadPage(at);
@@ -560,13 +799,16 @@ export class EditorEngine {
   }
 
   private applyZoom(): void {
-    this.canvas.setDimensions({ width: Math.round(this.width * this.zoom), height: Math.round(this.height * this.zoom) });
+    this.canvas.setRenderDimensions(Math.max(1, Math.round(this.width * this.zoom)), Math.max(1, Math.round(this.height * this.zoom)));
     this.canvas.setZoom(this.zoom);
     this.canvas.requestRenderAll();
   }
 
-  fitZoom(containerWidth: number, containerHeight: number, padding = 64): number {
-    return Math.max(0.05, Math.min((containerWidth - padding * 2) / this.width, (containerHeight - padding * 2) / this.height, 4));
+  fitZoom(containerWidth: number, containerHeight: number, padding = 64, mode: "fit" | "fill" = "fit"): number {
+    const horizontal = (containerWidth - padding * 2) / this.width;
+    const vertical = (containerHeight - padding * 2) / this.height;
+    const zoom = mode === "fill" ? Math.max(horizontal, vertical) : Math.min(horizontal, vertical);
+    return Math.max(0.05, Math.min(zoom, 4));
   }
 
   // ---------------------------------------------------------------- adding content
@@ -593,7 +835,7 @@ export class EditorEngine {
     this.commit();
   }
 
-  async addImage(url: string, name = "Image", at?: { x: number; y: number }): Promise<void> {
+  async addImage(url: string, name = "تصویر", at?: { x: number; y: number }): Promise<void> {
     const img = await FabricImage.fromURL(url, { crossOrigin: "anonymous" });
     const maxW = this.width * 0.6;
     const maxH = this.height * 0.6;
@@ -606,11 +848,23 @@ export class EditorEngine {
     this.commit();
   }
 
+  private removePageBackgroundImage(): void {
+    const images = this.canvas.getObjects().filter((object) => object.pageBackgroundImage === true);
+    if (images.length) this.canvas.remove(...images);
+  }
+
   async setBackgroundImage(url: string): Promise<void> {
+    const request = ++this.backgroundRequest;
+    const pageLoad = this.loadToken;
     const img = await FabricImage.fromURL(url, { crossOrigin: "anonymous" });
+    if (this.disposed || this.loading || request !== this.backgroundRequest || pageLoad !== this.loadToken) {
+      img.dispose();
+      return;
+    }
     const scale = Math.max(this.width / img.width, this.height / img.height);
-    img.set({ left: this.width / 2, top: this.height / 2, scaleX: scale, scaleY: scale, name: "Background image", id: uid(), locked: true });
+    img.set({ left: this.width / 2, top: this.height / 2, scaleX: scale, scaleY: scale, name: "تصویر پس‌زمینه", id: uid(), locked: true, pageBackgroundImage: true });
     this.prepare(img);
+    this.removePageBackgroundImage();
     this.canvas.insertAt(0, img);
     this.canvas.requestRenderAll();
     this.commit();
@@ -767,7 +1021,7 @@ export class EditorEngine {
     const index = all.indexOf(objects[0]);
     c.discardActiveObject();
     c.remove(...objects);
-    const group = new Group(objects, { id: uid(), name: "Group" } as Partial<Group>);
+    const group = new Group(objects, { id: uid(), name: "گروه" } as Partial<Group>);
     this.prepare(group);
     c.insertAt(Math.max(0, index), group);
     c.setActiveObject(group);
@@ -796,6 +1050,7 @@ export class EditorEngine {
     for (const o of objects) {
       o.locked = lock;
       applyLockState(o);
+      this.applyFocusedLayout(o);
     }
     this.canvas.requestRenderAll();
     this.commit();
@@ -884,18 +1139,58 @@ export class EditorEngine {
     this.commit();
   }
 
+  setSelectionGeometry(layerId: string, key: SelectionGeometryKey, value: number, lockRatio: boolean): boolean {
+    const object = this.canvas.getActiveObject();
+    if (!object || object.id !== layerId || object.locked || object instanceof ActiveSelection ||
+        !Number.isFinite(value) || Math.abs(value) > 100_000) return false;
+    if (key === "x" || key === "y") {
+      const box = object.getBoundingRect();
+      if (key === "x") object.set("left", object.left + value - box.left);
+      else object.set("top", object.top + value - box.top);
+    } else if (key === "angle") {
+      const center = object.getRelativeCenterPoint();
+      object.rotate(((value % 360) + 360) % 360);
+      object.setPositionByOrigin(center, "center", "center");
+    } else {
+      const size = key === "width" ? Math.abs(object.width * object.scaleX) : Math.abs(object.height * object.scaleY);
+      if (value < 1 || size <= 0) return false;
+      const factor = value / size;
+      const sx = object.scaleX * (key === "width" || lockRatio ? factor : 1);
+      const sy = object.scaleY * (key === "height" || lockRatio ? factor : 1);
+      if (Math.abs(object.width * sx) > 100_000 || Math.abs(object.height * sy) > 100_000) return false;
+      const box = object.getBoundingRect();
+      object.set({ scaleX: sx, scaleY: sy });
+      object.setCoords();
+      const resized = object.getBoundingRect();
+      object.set({ left: object.left + box.left - resized.left, top: object.top + box.top - resized.top });
+    }
+    object.setCoords();
+    this.canvas.requestRenderAll();
+    this.commit();
+    return true;
+  }
+
   /** Applies visual properties to every selected object (recursing into groups for colors). */
   updateSelection(props: Partial<{ fill: string; stroke: string; strokeWidth: number; opacity: number; radius: number; shadow: boolean }>): void {
     const targets = this.canvas.getActiveObjects();
-    const apply = (o: FabricObject, deep: boolean) => {
-      if (deep && o instanceof Group) {
-        for (const child of o.getObjects()) apply(child, true);
+    const buttonColors = new Map<string, PosterField>();
+    const apply = (o: FabricObject, fill: string | undefined) => {
+      if(o.name===ELEMENT_LABEL_NAME)return;
+      const field = fill !== undefined && this.posterFields.find((item) => item.id === o.posterFieldId && item.kind === "button");
+      if (field && field.button && fill !== undefined) {
+        const color = /^#[0-9a-f]{3}$/i.test(fill) ? "#" + [...fill.slice(1)].map((digit) => digit + digit).join("") : fill;
+        if (/^#[0-9a-f]{6}$/i.test(color)) buttonColors.set(field.id, { ...field, button: { ...field.button, color } });
+        // Do not recolor the button caption or leave an unpublished canvas-only fill.
+        fill = undefined;
+      }
+      if (o instanceof Group) {
+        for (const child of o.getObjects()) apply(child, fill);
         o.set("dirty", true);
         return;
       }
-      if (props.fill !== undefined) {
-        if (o instanceof IText && o.isEditing && o.selectionStart !== o.selectionEnd) o.setSelectionStyles({ fill: props.fill });
-        else o.set("fill", props.fill);
+      if (fill !== undefined) {
+        if (o instanceof IText && o.isEditing && o.selectionStart !== o.selectionEnd) o.setSelectionStyles({ fill });
+        else o.set("fill", fill);
       }
       if (props.stroke !== undefined) o.set({ stroke: props.stroke, strokeWidth: o.strokeWidth || 2 });
       if (props.strokeWidth !== undefined) o.set({ strokeWidth: props.strokeWidth, stroke: o.stroke ?? "#111111" });
@@ -907,11 +1202,295 @@ export class EditorEngine {
       if (props.shadow !== undefined) {
         o.set("shadow", props.shadow ? { color: "rgba(0,0,0,0.25)", blur: 24, offsetX: 0, offsetY: 8 } : null);
       }
-      apply(o, true);
+      apply(o, props.fill);
       o.setCoords();
+    }
+    if (buttonColors.size) {
+      this.posterFields = this.posterFields.map((field) => buttonColors.get(field.id) ?? field);
+      for (const field of buttonColors.values()) this.syncButtonFrames(field);
     }
     this.canvas.requestRenderAll();
     this.commit();
+  }
+
+  /** Recolor an icon without converting its stroked outlines into filled silhouettes. */
+  setSelectedIconColor(color:string):boolean {
+    const object=this.canvas.getActiveObject();
+    if(!object||object.locked||elementKindOf(object)!=="icon"||!/^#[0-9a-f]{6}$/i.test(color))return false;
+    const painted=(v:unknown)=>typeof v==="string" && v!=="none" && v!=="transparent" && v!=="";
+    const recolor=(o:FabricObject)=>{
+      if(o.name===ELEMENT_LABEL_NAME)return;
+      if(o instanceof Group){for(const child of o.getObjects())recolor(child);o.set("dirty",true);return;}
+      if(painted(o.stroke)&&o.strokeWidth>0)o.set("stroke",color);
+      if(painted(o.fill))o.set("fill",color);
+      o.set("dirty",true);
+    };
+    recolor(object);this.canvas.requestRenderAll();this.commit();return true;
+  }
+
+  /** Add a real, editable centered text layer; group it with the original artwork. */
+  setSelectedElementLabel(layerId:string,patch:{text?:string;color?:string;fontSize?:number}):boolean {
+    const object=this.canvas.getActiveObject();
+    if(this.loading||this.disposed||!object||object.id!==layerId||!canLabelElement(object))return false;
+    const existing=labelOf(object), value=(patch.text??existing?.text??"").slice(0,100);
+    if(!existing&&!value.trim())return true;
+    const c=this.canvas;
+    const box=object.getBoundingRect(), center=object.getCenterPoint();
+    const artwork=existing&&object instanceof Group?object.getObjects()[0]:object;
+    const maxW=Math.max(16,existing?existing.width:box.width*.8);
+    const maxH=Math.max(16,existing?artwork.getScaledHeight()*.72:box.height*.72);
+    const maxSize=Math.max(8,Math.min(maxW,maxH)*.45);
+    const requested=patch.fontSize!==undefined&&Number.isFinite(patch.fontSize)?patch.fontSize:existing?.fontSize??Math.min(maxW,maxH)*.33;
+    const fontSize=Math.max(8,Math.min(maxSize,requested));
+    const ink=patch.color&&/^#[0-9a-f]{6}$/i.test(patch.color)?patch.color:existing?.fill??labelDefaultColor(object);
+    const label=existing??new Textbox(value,{left:center.x,top:center.y,originX:"center",originY:"center",width:maxW,fontFamily:PERSIAN_FONT,fontWeight:"bold",fontSize,fill:ink,textAlign:"center",splitByGrapheme:true});
+    label.set({text:value,fill:ink,fontSize,direction:/[\u0600-\u06ff]/u.test(value)?"rtl":"ltr",width:maxW,originX:"center",originY:"center"});
+    label.initDimensions();
+    while(label.height>maxH&&label.fontSize>8){label.set("fontSize",Math.max(8,label.fontSize-1));label.initDimensions();}
+    label.name=ELEMENT_LABEL_NAME;
+    label.id??=uid();
+    if(existing&&object instanceof Group){
+      label.set({left:0,top:0});label.setCoords();object.set("dirty",true);object.setCoords();
+    }else{
+      const index=c.getObjects().indexOf(object),kind=elementKindOf(object),name=object.name;
+      c.discardActiveObject();c.remove(object);
+      object.id=uid();
+      const group=new Group([object,label],{originX:"center",originY:"center"});
+      group.id=layerId;group.name=name;group.elementKind=kind;
+      this.prepare(group);c.insertAt(index,group);c.setActiveObject(group);group.setCoords();
+    }
+    c.requestRenderAll();this.commit();return true;
+  }
+
+  setInteraction(target: string, checkInputs: boolean, showValue = false): void {
+    const layer = this.canvas.getActiveObject();
+    if (!layer || layer.locked || layer instanceof ActiveSelection || this.loading || this.disposed) return;
+    layer.clickTarget = target || undefined;
+    layer.checkInputs = target ? checkInputs : undefined;
+    layer.showValue = showValue || undefined;
+    if (target) { layer.posterFieldId = undefined; layer.posterTextBindings = undefined; layer.posterTextInput = undefined; }
+    this.commit();
+  }
+
+  addPosterPreset(target: PosterButtonAction): boolean {
+    if (this.loading || this.disposed || this.canvas.getObjects().length >= MAX_OBJECTS_PER_PAGE) return false;
+    const caption = { next: "بعدی", previous: "قبلی", download: "دانلود پوستر", share: "اشتراک‌گذاری", invite: "دعوت" }[target];
+    const existing = this.posterFields.find((entry) => entry.kind === "button" &&
+      entry.button?.target === target && entry.button.caption === caption && entry.label === caption);
+    if (!existing && this.posterFields.length >= MAX_POSTER_FIELDS) return false;
+    const id = existing?.id ?? crypto.randomUUID();
+    if (!existing) this.posterFields = [...this.posterFields, { id, label: caption, kind: "button", options: [],
+      required: false, showOnPoster: true, button: { caption, target, validate: target !== "previous" && target !== "invite",
+        color: "#FFDC76", ink: "#25123A" } }];
+    return this.addPosterButton(id, target === "next" || target === "share" ? "left" : target === "previous" || target === "invite" ? "right" : "center",
+      target === "share" || target === "invite" ? 0.69 : 0.84);
+  }
+
+  addPosterPhotoFrame(): boolean {
+    if (this.loading || this.disposed || this.canvas.getObjects().length >= MAX_OBJECTS_PER_PAGE) return false;
+    const label = "عکس مخاطب";
+    const existing = this.posterFields.find((entry) => entry.kind === "photo" && entry.showOnPoster && entry.label === label);
+    if (!existing && this.posterFields.length >= MAX_POSTER_FIELDS) return false;
+    this.exitEditing();
+    const id = existing?.id ?? crypto.randomUUID();
+    if (!existing) this.posterFields = [...this.posterFields, { id, label, kind: "photo", options: [], required: false, showOnPoster: true }];
+    const size = Math.min(this.width * 0.62, this.height * 0.35);
+    const frame = new Rect({ width: size, height: size, left: this.width / 2, top: this.height * 0.48,
+      originX: "center", originY: "center", rx: size * 0.08, ry: size * 0.08,
+      fill: "#f2eefb", stroke: "#7c3aed", strokeWidth: 2, strokeDashArray: [6, 4] });
+    frame.name = label;
+    frame.posterFieldId = id;
+    frame.id = uid();
+    this.prepare(frame);
+    this.canvas.add(frame);
+    this.select([frame]);
+    this.commit();
+    return true;
+  }
+
+  addPosterButton(fieldId: string, placement: "center" | "left" | "right" = "center", positionY = 0.84): boolean {
+    const field = this.posterFields.find((entry) => entry.id === fieldId);
+    if (this.loading || this.disposed || field?.kind !== "button" || !field.button ||
+        this.canvas.getObjects().length >= MAX_OBJECTS_PER_PAGE) return false;
+    this.exitEditing();
+    const { caption, color, ink } = field.button;
+    const width = this.width * (placement === "center" ? 0.62 : 0.4);
+    const height = Math.min(this.height * 0.12, width * 0.36);
+    const background = new Rect({ width, height, rx: height * 0.25, ry: height * 0.25,
+      fill: color, strokeWidth: 0, originX: "center", originY: "center" });
+    background.name = "__posterButtonBackground";
+    const text = new Textbox(caption, { width: width * 0.9, fontSize: Math.min(height * 0.36, width * 0.08),
+      fontFamily: "Tahoma", fontWeight: 700, textAlign: "center", direction: "rtl",
+      fill: ink, strokeWidth: 0, originX: "center", originY: "center" });
+    text.name = "__posterButtonCaption";
+    const group = new Group([background, text], { left: this.width * (placement === "left" ? 0.25 : placement === "right" ? 0.75 : 0.5),
+      top: this.height * positionY,
+      originX: "center", originY: "center" });
+    group.name = field.label;
+    group.posterFieldId = field.id;
+    group.id = uid();
+    this.prepare(group);
+    this.canvas.add(group);
+    this.select([group]);
+    this.commit();
+    return true;
+  }
+
+  setResponsivePoster(enabled: boolean): void {
+    if (this.loading || this.disposed) return;
+    const mode = enabled ? "responsive" : undefined;
+    if (this.posterLayout === mode) return;
+    this.posterLayout = mode;
+    this.commit();
+  }
+
+  private paintButtonFrame(layer: FabricObject, field: PosterField, updateCaption = false): void {
+    if (layer.posterFieldId === field.id && field.button) {
+      if (layer instanceof Rect) layer.set("fill", field.button.color);
+      if (layer instanceof Group) {
+        for (const child of layer.getObjects()) {
+          if (child.name === "__posterButtonBackground") child.set("fill", field.button.color);
+          if (child.name === "__posterButtonCaption") {
+            child.set("fill", field.button.ink);
+            if (updateCaption && child instanceof IText && child.text !== field.button.caption) {
+              child.set({ text: field.button.caption, styles: {} });
+              child.initDimensions();
+              child.setCoords();
+            }
+          }
+        }
+        layer.set("dirty", true);
+      }
+    }
+    if (layer instanceof Group) for (const child of layer.getObjects()) this.paintButtonFrame(child, field, updateCaption);
+  }
+
+  private syncButtonFrames(field: PosterField, updateCaption = false): void {
+    this.pages = this.pages.map((page, index) => index === this.active ? page : {
+      ...page, objects: page.objects.map((layer) => buttonFrameWithColors(layer, field, updateCaption)),
+    });
+    for (const layer of this.canvas.getObjects()) this.paintButtonFrame(layer, field, updateCaption);
+  }
+
+  savePosterField(field: PosterField): void {
+    if (this.loading || this.disposed) return;
+    const existing = this.posterFields.find((item) => item.id === field.id);
+    if (!existing && this.posterFields.length >= MAX_POSTER_FIELDS) return;
+    this.posterFields = existing
+      ? this.posterFields.map((item) => item.id === field.id ? { ...field, kind: item.kind } : item)
+      : [...this.posterFields, field];
+    if (field.kind === "button" && field.button) {
+      this.syncButtonFrames(field, existing?.button?.caption !== field.button.caption);
+    }
+    this.canvas.requestRenderAll();
+    this.commit();
+  }
+
+  removePosterField(fieldId: string): void {
+    if (this.loading || this.disposed) return;
+    this.posterFields = this.posterFields.filter((field) => field.id !== fieldId);
+    // IDs are never reused; removing the definition also detaches copies on every page.
+    this.canvas.requestRenderAll();
+    this.commit();
+  }
+
+  bindPosterField(layerId: string, fieldId: string | PosterField | null, showValue = false, pageId?: string): string | undefined {
+    if (this.loading || this.disposed) return "صفحه هنوز آماده نیست. پس از بارگذاری دوباره امتحان کن.";
+    if (pageId !== undefined && this.pages[this.active]?.id !== pageId) return "صفحه عوض شده است. عنصر را در صفحهٔ فعلی انتخاب کن.";
+    const selection = this.canvas.getActiveObject();
+    if (selection instanceof ActiveSelection) return "برای اتصال متغیر فقط یک عنصر انتخاب کن.";
+    if (selection && selection.id !== layerId) return "عنصر انتخاب‌شده عوض شده است. اتصال را دوباره از همان عنصر باز کن.";
+    // The form targets the layer it was opened for, even if its native
+    // controls temporarily take focus away from the canvas.
+    const layer = selection ?? this.findById(layerId);
+    if (!layer) return "عنصر دیگر در این صفحه نیست. دوباره یک عنصر انتخاب کن.";
+    if (layer.locked) return "این عنصر قفل است. قفل آن را در بخش «لایه‌ها» باز کن.";
+    const creating = fieldId !== null && typeof fieldId !== "string";
+    const field = creating ? fieldId : this.posterFields.find((item) => item.id === fieldId);
+    if (fieldId !== null) {
+      if (!field) return "این متغیر دیگر در قالب وجود ندارد. یک متغیر دیگر انتخاب کن.";
+      if (!field.showOnPoster) return "برای این متغیر، «نمایش روی پوستر» را روشن کن.";
+      if (!canBindPosterField(field.kind, typeOf(layer))) return "این نوع عنصر از اتصال متغیر پشتیبانی نمی‌کند.";
+    }
+    if (creating) {
+      if (this.posterFields.length >= MAX_POSTER_FIELDS) return "تعداد متغیرهای این قالب به سقف مجاز رسیده است.";
+      if (this.posterFields.some((item) => item.id === fieldId.id)) return "این متغیر از قبل در قالب وجود دارد.";
+      this.posterFields = [...this.posterFields, fieldId];
+    }
+    this.exitEditing();
+    layer.clickTarget = undefined;
+    layer.checkInputs = undefined;
+    layer.showValue = showValue && field && field.kind !== "button" ? true : undefined;
+    layer.posterFieldId = field?.id;
+    if (field) { layer.posterTextBindings = undefined; layer.posterTextInput = undefined; }
+    if (field?.kind === "button") {
+      this.paintButtonFrame(layer, field);
+    }
+    this.canvas.requestRenderAll();
+    this.commit();
+  }
+
+  setSelectedButtonAppearance(layerId: string, patch: { caption?: string; color?: string; ink?: string }): boolean {
+    const group = this.canvas.getActiveObject();
+    if (this.loading || this.disposed || !(group instanceof Group) || group instanceof ActiveSelection ||
+        group.locked || group.id !== layerId || this.posterFields.some((field) => field.id === group.posterFieldId && field.kind === "button")) return false;
+    const background = group.getObjects().find((child) => child instanceof Rect && child.name === "__posterButtonBackground");
+    const caption = group.getObjects().find((child) => child instanceof IText && child.name === "__posterButtonCaption");
+    if (!background || !(caption instanceof IText)) return false;
+    if (patch.color !== undefined) background.set("fill", patch.color);
+    if (patch.ink !== undefined) caption.set("fill", patch.ink);
+    if (patch.caption !== undefined && caption.text !== patch.caption) {
+      caption.set({ text: patch.caption, styles: {} });
+      caption.initDimensions();
+      caption.setCoords();
+    }
+    group.set("dirty", true);
+    this.canvas.requestRenderAll();
+    this.commit();
+    return true;
+  }
+
+  setSelectedPosterText(layerId: string, text: string, bindings: PosterTextBinding[], input = false): boolean {
+    const active = this.canvas.getActiveObject();
+    if (this.loading || this.disposed || !(active instanceof IText) || active.locked || active.id !== layerId ||
+        active.posterFieldId || active.clickTarget) return false;
+    const used = bindings.filter(binding => text.includes(binding.token));
+    if (used.some(binding => !this.posterFields.some(field => field.id === binding.fieldId && canInsertPosterText(field)) &&
+        !active.posterTextBindings?.some(prior => prior.token === binding.token && prior.fieldId === binding.fieldId))) return false;
+    if (input && used.some(binding => !this.posterFields.some(field => field.id === binding.fieldId && canTypePosterText(field)))) return false;
+    this.exitEditing();
+    active.posterTextBindings = used.length ? used : undefined;
+    active.posterTextInput = input && used.length ? true : undefined;
+    if (active.text !== text) active.set({ styles: {}, text });
+    active.initDimensions();
+    active.setCoords();
+    this.canvas.requestRenderAll();
+    this.commit();
+    return true;
+  }
+
+  updateFocusedText(layerId: string, text: string): boolean {
+    const layer = this.canvas.getObjects().find(obj => obj.id === layerId);
+    if (this.loading || this.disposed || !(layer instanceof IText) || layer.locked || layer.visible === false || layer.posterFieldId || layer.clickTarget || layer.posterTextBindings?.length) return false;
+    if (layer.text === text) return true;
+    layer.set({ styles: {}, text });
+    layer.initDimensions();
+    layer.setCoords();
+    this.canvas.requestRenderAll();
+    this.commit();
+    return true;
+  }
+
+  setSelectedTextContent(layerId: string, text: string): boolean {
+    const active = this.canvas.getActiveObject();
+    if (!(active instanceof IText) || active.locked || active.isEditing || active.id !== layerId) return false;
+    if (active.text === text) return true;
+    active.set({ styles: {}, text });
+    active.initDimensions();
+    active.setCoords();
+    this.canvas.requestRenderAll();
+    this.commit();
+    return true;
   }
 
   async updateText(props: Partial<TextProps>): Promise<void> {
@@ -966,6 +1545,7 @@ export class EditorEngine {
     if (!obj) return;
     obj.locked = !obj.locked;
     applyLockState(obj);
+    this.applyFocusedLayout(obj);
     this.canvas.requestRenderAll();
     this.commit();
   }

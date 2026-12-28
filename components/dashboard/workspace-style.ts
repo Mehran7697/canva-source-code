@@ -1,0 +1,16 @@
+export const studioShell = "flex min-h-screen flex-1 bg-[#1d1c22] text-[#f7f5fa]";
+export const studioContent = "mx-auto w-full max-w-[1800px] space-y-10 px-4 pb-16 pt-2 sm:px-6 lg:px-8";
+export const studioCollectionGrid = "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6";
+export const studioSectionTitle = "text-xl font-semibold text-[#f3f1f6]";
+export const studioCard = "rounded-xl border border-white/10 bg-[#29272e] p-3 transition-colors duration-200 hover:border-[#9e64eb]";
+export const studioThumb = "flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-[#36333e] p-2";
+export const studioTitle = "text-xs font-bold text-white transition-colors group-hover:text-[#d7bbff]";
+export const studioMeta = "text-[11px] text-[#aaa5b2]";
+export const studioAction = "inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10";
+export const studioEmpty = "flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.03] p-6 text-center";
+export const studioPanel = "rounded-2xl border border-white/10 bg-[#25232b] p-4 sm:p-5";
+export const studioField = "min-w-0 w-full rounded-lg border border-white/10 bg-[#34313c] px-3 py-2 text-sm text-white focus-visible:outline-2 focus-visible:outline-[#a979f0]";
+export const studioPrimary = "inline-flex items-center gap-2 rounded-lg bg-[#7140b8] px-3 py-2 text-xs font-semibold text-white hover:bg-[#8138ed] focus-visible:outline-2 focus-visible:outline-violet-300 disabled:opacity-50";
+export const studioPill = "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-violet-300";
+export const studioPillOn = "bg-[#7140b8] text-white";
+export const studioPillOff = "bg-white/5 text-[#ccc4d5] hover:bg-white/10 hover:text-white";

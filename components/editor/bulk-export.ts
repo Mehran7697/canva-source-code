@@ -9,7 +9,7 @@ export async function exportCsvTemplates(doc: DesignDoc, data: CsvData, mapping:
   const files: { name: string; data: Uint8Array }[] = [];
   let bytes = 0;
   const total = data.rows.length * doc.pages.length;
-  if (total > 2000) throw new Error("Export up to 2,000 graphics per batch. Use fewer CSV rows or template pages.");
+  if (total > 2000) throw new Error("هر بار حداکثر ۲٬۰۰۰ تصویر قابل دانلود است. تعداد ردیف‌های CSV یا صفحه‌های قالب را کم کن.");
   for (let row = 0; row < data.rows.length; row++) {
     options.signal.throwIfAborted();
     const filled = fillTemplate(doc, data, row, mapping);
@@ -19,7 +19,7 @@ export async function exportCsvTemplates(doc: DesignDoc, data: CsvData, mapping:
       const encoded = atob(url.slice(url.indexOf(",") + 1));
       const content = Uint8Array.from(encoded, (c) => c.charCodeAt(0));
       bytes += content.length;
-      if (bytes > 256 * 1024 * 1024) throw new Error("This batch exceeds 256 MB. Export fewer rows at a time.");
+      if (bytes > 256 * 1024 * 1024) throw new Error("حجم این خروجی بیشتر از ۲۵۶ مگابایت است. تعداد ردیف‌های کمتری را انتخاب کن.");
       files.push({ name: `row-${String(row + 1).padStart(3, "0")}-page-${page + 1}.png`, data: content });
       options.onProgress(files.length, total);
       await new Promise((resolve) => setTimeout(resolve, 0));

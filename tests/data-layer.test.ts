@@ -1,8 +1,14 @@
+import { getParticipantCount, publicParticipantCount, registerParticipant } from "@/lib/server/participant-counter";
+import { PARTICIPANT_COUNTER_TOKEN } from "@/lib/design/participant-counter";
+import { getStoryReport, getStoryReportPoster, listStoryReports, registerStoryOutput } from "@/lib/server/story-reports";
+import { createStoryPoster } from "@/lib/design/story-poster";
+import { renameManagedWorkspace, updateOwnerDisplayName } from "@/lib/server/settings";
+import { assertPanelOwner, assertStudioWorkspace, canOpenStudioDesign, hasStudioAccess, listEditableEvents, listEventGrants, listReportEvents, setEventGrant } from "@/lib/server/panel-access";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Pool } from "pg";
 import { createPool, migrate, setPoolForTesting } from "@/lib/server/db";
-import { authenticate, consumeEmailToken, createSession, createUser, deleteSession, EmailNotVerifiedError, EmailTakenError, getOrCreateGoogleUser, getUserBySessionToken, GoogleAccountConflictError, issueEmailToken } from "@/lib/server/users";
+import { authenticate, consumeEmailToken, createSession, createUser, deleteSession, EmailNotVerifiedError, EmailTakenError, getUserBySessionToken, issueEmailToken } from "@/lib/server/users";
 import {
   createDesign,
   createFolder,
@@ -27,8 +33,10 @@ import {
 } from "@/lib/server/designs";
 import { deleteUpload, getUploadData, listUploads, saveUpload, UploadError } from "@/lib/server/uploads";
 import { blankDoc } from "@/lib/design/types";
+import { createGuidedEvent } from "@/lib/design/guided-event";
 import { getBrandKit, saveBrandKit } from "@/lib/server/brand-kit";
 import { addComment, deleteComment, listComments } from "@/lib/server/comments";
+import { createPanelAccount, isPanelOwner, listPanelAccounts, setPanelAccountActive } from "@/lib/server/panel-users";
 import { addMember, createWorkspace, listMembers, listWorkspaces, removeMember } from "@/lib/server/workspaces";
 import { claimProviderQuota } from "@/lib/server/provider-quota";
 
@@ -79,6 +87,21 @@ afterAll(async () => {
 });
 
 describe.skipIf(!available)("data layer (PostgreSQL)", () => {
+  it("lists saved guided campaigns separately without duplicating or exposing other workspaces", async () => {
+    const owner = await createUser("campaign-owner@example.test", "Owner", "password123");
+    const outsider = await createUser("campaign-other@example.test", "Other", "password123");
+    const workspace = await createWorkspace(owner.id, "Campaign event");
+    const poster = await createDesign(owner.id, "Poster", blankDoc(900, 1200));
+    const campaign = await createDesign(owner.id, "Campaign", createGuidedEvent());
+    const teamCampaign = await createDesign(owner.id, "Team", createGuidedEvent(), null, workspace.id);
+    await createDesign(outsider.id, "Other", createGuidedEvent());
+    expect((await listDesigns(owner.id, undefined, "campaigns")).map(d => d.id)).toEqual([campaign.id]);
+    expect(new Set((await listDesigns(owner.id)).map(d => d.id))).toEqual(new Set([poster.id, campaign.id]));
+    expect((await listDesigns(owner.id, undefined, "campaigns", undefined, workspace.id)).map(d => d.id)).toEqual([teamCampaign.id]);
+    expect(await listDesigns(outsider.id, undefined, "campaigns", undefined, workspace.id)).toEqual([]);
+    expect(await updateDesign(owner.id, campaign.id, { title: "Renamed" })).not.toBeNull();
+    expect((await listDesigns(owner.id, undefined, "campaigns"))[0]?.title).toBe("Renamed");
+  });
   describe("users and sessions", () => {
     it("verifies email and resets passwords with one-time expiring tokens", async () => {
       const previous = {
@@ -134,23 +157,128 @@ describe.skipIf(!available)("data layer (PostgreSQL)", () => {
       expect(await getUserBySessionToken(second.token)).toBeNull();
     });
 
-    it("creates Google-only accounts and reuses the durable Google subject", async () => {
-      const identity = { sub: "google-sub-1", email: "creator@gmail.com", name: "Creator" };
-      const user = await getOrCreateGoogleUser(identity);
-      expect(await authenticate(identity.email, "password123")).toBeNull();
-      expect(await getOrCreateGoogleUser({ ...identity, email: "new@gmail.com" })).toEqual(user);
-      expect(await getOrCreateGoogleUser(identity)).toEqual(user);
+    it("uses the existing email and password without a provider account", async () => {
+      const user = await createUser("artist@gmail.com", "Artist", "password123");
+      expect(await authenticate(user.email, "password123")).toEqual(user);
     });
 
-    it("links a trusted Gmail account but rejects an untrusted email match", async () => {
-      const gmailUser = await createUser("artist@gmail.com", "Artist", "password123");
-      expect(await getOrCreateGoogleUser({ sub: "gmail-sub", email: gmailUser.email, name: "Artist" })).toEqual(gmailUser);
-      expect(await authenticate(gmailUser.email, "password123")).toEqual(gmailUser);
+  });
 
-      const otherUser = await createUser("artist@example.test", "Artist", "password123");
-      await expect(getOrCreateGoogleUser({ sub: "other-sub", email: otherUser.email, name: "Artist" })).rejects.toBeInstanceOf(GoogleAccountConflictError);
-      expect(await authenticate(otherUser.email, "password123")).toEqual(otherUser);
-    });
+  it("only lets the configured owner manage accounts and immediately revokes blocked users' sessions", async () => {
+    const owner = await createUser("owner-settings@example.test", "Owner", "password123");
+    vi.stubEnv("POSTERMAKER_OWNER_ID", owner.id);
+    try {
+      expect(isPanelOwner(owner)).toBe(true);
+      const input = { name: "Member", email: "member-settings@example.test", password: "approved-pass-12345" };
+      const member = await createPanelAccount(owner, input);
+      expect(member).toEqual({ id: member.id, name: input.name, email: input.email, active: true, owner: false });
+      expect((await listPanelAccounts(owner)).map(user => user.owner)).toEqual([true, false]);
+      await expect(listPanelAccounts(member)).rejects.toMatchObject({ status: 403 });
+      await expect(createPanelAccount(member, input)).rejects.toMatchObject({ status: 403 });
+      await expect(createPanelAccount(owner, input)).rejects.toMatchObject({ status: 409 });
+      await expect(setPanelAccountActive(member, owner.id, false)).rejects.toMatchObject({ status: 403 });
+      await expect(setPanelAccountActive(owner, owner.id, false)).rejects.toMatchObject({ status: 403 });
+      const { token } = await createSession(member.id);
+      expect(await getUserBySessionToken(token)).toMatchObject({ id: member.id });
+      await setPanelAccountActive(owner, member.id, false);
+      expect(await getUserBySessionToken(token)).toBeNull();
+      expect(await authenticate(input.email, input.password)).toBeNull();
+      expect(await issueEmailToken(input.email, "reset")).toBeNull();
+      await expect(createSession(member.id)).rejects.toThrow("Account unavailable");
+      await setPanelAccountActive(owner, member.id, true);
+      expect(await authenticate(input.email, input.password)).toMatchObject({ id: member.id });
+      expect(await getUserBySessionToken(token)).toBeNull();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("isolates editor and report viewer capabilities by the assigned event and revokes them", async () => {
+    const owner = await createUser("owner-roles@example.test", "Owner", "password123");
+    vi.stubEnv("POSTERMAKER_OWNER_ID", owner.id);
+    try {
+      const guest = await createUser("scoped@example.test", "Scoped", "password123");
+      const eventA = await createWorkspace(owner.id, "Father day");
+      const eventB = await createWorkspace(owner.id, "Book festival");
+      const first = await createDesign(owner.id, "A poster", blankDoc(100, 100), null, eventA.id);
+      const other = await createDesign(owner.id, "B poster", blankDoc(100, 100), null, eventB.id);
+      expect(await hasStudioAccess(guest)).toBe(false);
+      expect(await listReportEvents(guest)).toEqual([]);
+      expect(() => assertPanelOwner(guest)).toThrow();
+      await expect(setEventGrant(guest, { userId: guest.id, workspaceId: eventA.id, role: "editor" })).rejects.toMatchObject({ status: 403 });
+      await expect(setEventGrant(owner, { userId: owner.id, workspaceId: eventA.id, role: "viewer" })).rejects.toMatchObject({ status: 403 });
+      await setEventGrant(owner, { userId: guest.id, workspaceId: eventA.id, role: "editor" });
+      expect((await listEditableEvents(guest)).map(e => e.id)).toEqual([eventA.id]);
+      expect(await hasStudioAccess(guest)).toBe(true);
+      expect(await canOpenStudioDesign(guest, first.id)).toBe(true);
+      expect(await canOpenStudioDesign(guest, other.id)).toBe(false);
+      await expect(assertStudioWorkspace(guest, eventB.id)).rejects.toMatchObject({ status: 403 });
+      await expect(assertStudioWorkspace(guest, null)).rejects.toMatchObject({ status: 403 });
+      expect(await updateDesign(guest.id, first.id, { title: "Allowed edit" })).not.toBeNull();
+      await setEventGrant(owner, { userId: guest.id, workspaceId: eventB.id, role: "viewer" });
+      expect((await listReportEvents(guest)).map(e => e.id)).toEqual([eventB.id]);
+      expect(await canOpenStudioDesign(guest, other.id)).toBe(false);
+      expect(await updateDesign(guest.id, other.id, { title: "Not permitted" })).toBeNull();
+      await setEventGrant(owner, { userId: guest.id, workspaceId: eventA.id, role: "viewer" });
+      expect(await hasStudioAccess(guest)).toBe(false);
+      expect(await canOpenStudioDesign(guest, first.id)).toBe(false);
+      expect((await listEventGrants(owner)).map(g => g.role)).toEqual(["viewer", "viewer"]);
+      await setEventGrant(owner, { userId: guest.id, workspaceId: eventB.id, role: null });
+      expect((await listReportEvents(guest)).map(e => e.id)).toEqual([eventA.id]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("only lets the owner edit the display name and rename a workspace without changing access", async () => {
+    const owner = await createUser("settings-owner@example.test", "Owner", "password123");
+    const editor = await createUser("settings-editor@example.test", "Editor", "password123");
+    vi.stubEnv("POSTERMAKER_OWNER_ID", owner.id);
+    try {
+      const workspace = await createWorkspace(owner.id, "Old event name");
+      await setEventGrant(owner, { userId: editor.id, workspaceId: workspace.id, role: "editor" });
+      await expect(updateOwnerDisplayName(editor, "Unauthorized")).rejects.toMatchObject({ status: 403 });
+      await expect(renameManagedWorkspace(editor, workspace.id, "Unauthorized")).rejects.toMatchObject({ status: 403 });
+      expect(await updateOwnerDisplayName(owner, "New owner name")).toEqual({ name: "New owner name" });
+      expect(await authenticate(owner.email, "password123")).toEqual({ ...owner, name: "New owner name" });
+      expect(await renameManagedWorkspace(owner, workspace.id, "New event name")).toEqual({ id: workspace.id, name: "New event name" });
+      expect(await listEditableEvents(editor)).toEqual([{ id: workspace.id, name: "New event name" }]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("reports actual story completions once and only exposes downloads to an authorized report viewer", async () => {
+    const owner = await createUser("owner-story-report@example.test", "Owner", "password123");
+    vi.stubEnv("POSTERMAKER_OWNER_ID", owner.id);
+    try {
+      const viewer = await createUser("viewer-story-report@example.test", "Viewer", "password123");
+      const stranger = await createUser("other-story-report@example.test", "Other", "password123");
+      const event = await createWorkspace(owner.id, "Story event");
+      const other = await createWorkspace(owner.id, "Other event");
+      const source = createStoryPoster();
+      const design = await createDesign(owner.id, "Story test", source, null, event.id);
+      const token = await enableSharing(owner.id, design.id);
+      expect(token).toBeTruthy();
+      await setEventGrant(owner, { userId: viewer.id, workspaceId: event.id, role: "viewer" });
+      await setEventGrant(owner, { userId: stranger.id, workspaceId: other.id, role: "viewer" });
+      const id = "95442f07-0945-4db4-bcf9-ebd946be4c1d";
+      const request = { id, revision: 0, choices: [0, 0, 0, 0] };
+      expect(await getStoryReport(viewer, design.id)).toMatchObject({ registered: 0, rows: [] });
+      expect(await registerStoryOutput(token!, request)).toBe(true);
+      expect(await registerStoryOutput(token!, request)).toBe(false);
+      await expect(registerStoryOutput(token!, {...request, choices: [0, 0, 0, 4]})).rejects.toMatchObject({ status: 400 });
+      const report = await getStoryReport(viewer, design.id);
+      expect(report).toMatchObject({ registered: 1, variants: 1, recentCount: 1 });
+      expect(report?.rows[0].lines).toHaveLength(4);
+      const poster = await getStoryReportPoster(viewer, design.id, id);
+      expect(poster?.pages.map(page => page.id)).toEqual([source.storyPoster?.pageId]);
+      expect(poster?.pages[0].objects.some(object => object.clickTarget || object.posterFieldId)).toBe(false);
+      expect(await getStoryReport(stranger, design.id)).toBeNull();
+      expect(await getStoryReportPoster(stranger, design.id, id)).toBeNull();
+      expect(await listStoryReports(stranger)).toHaveLength(0);
+      expect((await listStoryReports(viewer))[0]).toMatchObject({ registered: 1, sharePath: null });
+      expect((await listStoryReports(owner))[0].sharePath).toMatch(/^\/s\//);
+      await setEventGrant(owner, { userId: viewer.id, workspaceId: event.id, role: null });
+      expect(await getStoryReportPoster(viewer, design.id, id)).toBeNull();
+      await disableSharing(owner.id, design.id);
+      await expect(registerStoryOutput(token!, request)).rejects.toMatchObject({ status: 404 });
+      expect((await getStoryReport(owner, design.id))?.registered).toBe(1);
+    } finally { vi.unstubAllEnvs(); }
   });
 
   describe("designs", () => {
@@ -303,6 +431,30 @@ describe.skipIf(!available)("data layer (PostgreSQL)", () => {
       await disableSharing(u.id, d.id);
       expect(await getDesignByShareToken(token)).toBeNull();
     });
+  });
+
+  it("counts unique browsers atomically per event, only on eligible output pages", async () => {
+    const u = await createUser("counter@example.test", "Counter", "password123");
+    const doc = createStoryPoster();
+    doc.pages[0].objects.push({type:"Textbox", text:PARTICIPANT_COUNTER_TOKEN, posterParticipantCounter:true});
+    const d1 = await createDesign(u.id, "Counter 1", doc);
+    const d2 = await createDesign(u.id, "Counter 2", doc);
+    const token = (await enableSharing(u.id,d1.id))!, token2 = (await enableSharing(u.id,d2.id))!;
+    const event = {browserId:"11111111-1111-4111-8111-111111111111",revision:0,pageId:doc.storyPoster!.pageId};
+    expect(await publicParticipantCount(token)).toBe(0);
+    await expect(registerParticipant(token,{...event,pageId:doc.pages[0].id})).rejects.toMatchObject({status:400});
+    await expect(registerParticipant(token,{...event,revision:1})).rejects.toMatchObject({status:409});
+    expect(await Promise.all([registerParticipant(token,event),registerParticipant(token,event)])).toEqual([1,1]);
+    expect(await registerParticipant(token,{...event,browserId:"22222222-2222-4222-8222-222222222222"})).toBe(2);
+    expect(await publicParticipantCount(token)).toBe(2);
+    expect(await getParticipantCount(d2.id)).toBe(0);
+    expect(await registerParticipant(token2,event)).toBe(1);
+    expect(await getParticipantCount(d1.id)).toBe(2);
+    await disableSharing(u.id,d1.id);
+    await expect(registerParticipant(token,event)).rejects.toMatchObject({status:404});
+    const plain = await createDesign(u.id, "Plain", createStoryPoster());
+    const plainToken=(await enableSharing(u.id,plain.id))!;
+    await expect(publicParticipantCount(plainToken)).rejects.toMatchObject({status:404});
   });
 
   describe("uploads", () => {

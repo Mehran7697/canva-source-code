@@ -14,10 +14,10 @@ export async function sendAccountEmail(to: string, kind: "verify" | "reset", tok
   const path = kind === "verify" ? "/verify-email" : "/reset-password";
   const link = new URL(path, origin);
   link.searchParams.set("token", token);
-  const subject = kind === "verify" ? "Verify your Lumio email" : "Reset your Lumio password";
+  const subject = kind === "verify" ? "تأیید ایمیل حساب پوسترساز" : "بازنشانی رمز حساب پوسترساز";
   const text = kind === "verify"
-    ? `Confirm your email address to use Lumio. This link expires in 24 hours:\n\n${link}\n\nIf you did not create an account, ignore this email.`
-    : `Reset your Lumio password with this link. It expires in one hour:\n\n${link}\n\nIf you did not request this, ignore this email.`;
+    ? `Confirm your email address to use PosterMaker. This link expires in 24 hours:\n\n${link}\n\nIf you did not create an account, ignore this email.`
+    : `Reset your PosterMaker password with this link. It expires in one hour:\n\n${link}\n\nIf you did not request this, ignore this email.`;
   const transport = nodemailer.createTransport({
     url: process.env.SMTP_URL!,
     requireTLS: process.env.NODE_ENV === "production" && !process.env.SMTP_URL!.startsWith("smtps:"),

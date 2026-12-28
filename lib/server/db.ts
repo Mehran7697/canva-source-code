@@ -151,6 +151,40 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX provider_requests_limit ON provider_requests(user_id, service, created_at DESC);
   `,
+  `
+  ALTER TABLE users ADD COLUMN disabled_at BIGINT;
+  `,
+  `
+  CREATE TABLE workspace_report_members (
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (workspace_id, user_id)
+  );
+  CREATE INDEX workspace_reports_user ON workspace_report_members(user_id);
+  `,
+  `
+  CREATE TABLE story_report_outputs (
+    design_id UUID NOT NULL REFERENCES designs(id) ON DELETE CASCADE,
+    id UUID NOT NULL,
+    revision INTEGER NOT NULL,
+    created_at BIGINT NOT NULL,
+    lines JSONB NOT NULL,
+    poster JSONB NOT NULL,
+    PRIMARY KEY (design_id, id)
+  );
+  CREATE INDEX story_report_outputs_recent ON story_report_outputs(design_id, created_at DESC, id);
+  `,
+  `
+  CREATE TABLE poster_participants (
+    design_id UUID NOT NULL REFERENCES designs(id) ON DELETE CASCADE,
+    browser_hash TEXT NOT NULL CHECK (length(browser_hash)=64),
+    PRIMARY KEY (design_id, browser_hash)
+  );
+  CREATE TABLE poster_participant_totals (
+    design_id UUID PRIMARY KEY REFERENCES designs(id) ON DELETE CASCADE,
+    count BIGINT NOT NULL CHECK (count >= 0)
+  );
+  `,
 ];
 
 // Arbitrary constant so concurrent processes don't run migrations at the same time.

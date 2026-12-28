@@ -15,7 +15,7 @@ type Handlers = {
 function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   if (t.isContentEditable) return true;
-  if (t.tagName === "TEXTAREA") return !t.closest(".canvas-container");
+  if (t.tagName === "TEXTAREA") return !t.matches('textarea[data-fabric="textarea"]');
   return t.tagName === "INPUT" || t.tagName === "SELECT";
 }
 
@@ -35,10 +35,22 @@ export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): v
       setPanning: (on: boolean) => ref.current.setPanning(on),
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target) || document.querySelector("dialog[open]")) return;
+      if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || document.querySelector("dialog[open]")) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       const editing = engine.isEditingText();
+
+      // The key value follows the keyboard language (e.g. Persian), the code does not.
+      if (mod && !e.altKey) {
+        const historyKey = key === "z" || key === "y" ? key : e.code === "KeyZ" ? "z" : e.code === "KeyY" ? "y" : null;
+        if (historyKey === "z" || (historyKey === "y" && !e.shiftKey)) {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (historyKey === "y" || e.shiftKey) void engine.redo();
+          else void engine.undo();
+          return;
+        }
+      }
 
       if (mod && key === "s") {
         e.preventDefault();
@@ -46,7 +58,7 @@ export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): v
         return;
       }
       if (editing) {
-        // While typing on the canvas only text-style shortcuts apply.
+        // Apart from save and history, only text-style shortcuts apply here.
         const sel = engine.getState().selection?.text;
         if (mod && sel && (key === "b" || key === "i" || key === "u")) {
           e.preventDefault();
@@ -64,8 +76,6 @@ export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): v
       };
 
       if (mod) {
-        if (key === "z" && e.shiftKey) return run(() => engine.redo());
-        if (key === "z" || (key === "y" && !e.shiftKey)) return run(() => (key === "y" ? engine.redo() : engine.undo()));
         if (key === "d") return run(() => engine.duplicate());
         if (key === "a") return run(() => engine.selectAll());
         if (key === "g" && e.shiftKey) return run(() => engine.ungroup());
@@ -89,10 +99,15 @@ export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): v
       if (e.key === "?") return run(() => h.showShortcuts());
       if (e.key === "PageDown") return run(() => engine.gotoPage(engine.activeIndex + 1));
       if (e.key === "PageUp") return run(() => engine.gotoPage(engine.activeIndex - 1));
-      if (e.key.startsWith("Arrow") && engine.getState().selection) {
-        const step = e.shiftKey ? 10 : 1;
-        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
-        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      // DOM key values are always ArrowLeft/Right/Up/Down, even in a Persian UI.
+      const step = e.shiftKey ? 20 : 2;
+      const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      if (!e.altKey && (dx || dy)) {
+        // Leave arrow navigation to controls such as tab lists and menus when focused.
+        if (e.target instanceof Element && e.target.closest('[role="tablist"], [role="menu"], [role="listbox"], [role="slider"], [role="spinbutton"], [role="combobox"]')) return;
+        const selection = engine.getState().selection;
+        if (!selection || selection.locked) return;
         return run(() => engine.nudge(dx, dy));
       }
       if (e.altKey) return;

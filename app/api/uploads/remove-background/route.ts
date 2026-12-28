@@ -1,17 +1,18 @@
+import { requireStudioUser } from "@/lib/server/panel-access";
 import { z } from "zod";
-import { clientIp, HttpError, json, rateLimit, readJson, requireApiUser, route } from "@/lib/server/http";
+import { clientIp, HttpError, json, rateLimit, readJson, route } from "@/lib/server/http";
 import { getOwnedUploadData, MAX_UPLOAD_BYTES, saveUpload, UploadError } from "@/lib/server/uploads";
 import { claimProviderQuota } from "@/lib/server/provider-quota";
 
 export const POST = route(async (request) => {
-  const user = await requireApiUser();
+  const user = await requireStudioUser();
   rateLimit(`remove-bg:${user.id}:${clientIp(request)}`, 20, 60 * 60 * 1000);
   const { uploadId } = await readJson(request, z.object({ uploadId: z.string().min(8).max(64) }));
   const source = await getOwnedUploadData(user.id, uploadId);
-  if (!source) throw new HttpError(404, "Image not found");
+  if (!source) throw new HttpError(404, "تصویر پیدا نشد");
   const key = process.env.REMOVE_BG_API_KEY;
-  if (!key) throw new HttpError(503, "Background removal needs REMOVE_BG_API_KEY on this server");
-  if (!await claimProviderQuota(user.id, "remove-bg", 10)) throw new HttpError(429, "Background removal limit reached for this hour");
+  if (!key) throw new HttpError(503, "کلید سرویس حذف پس‌زمینه روی سرور تنظیم نشده است");
+  if (!await claimProviderQuota(user.id, "remove-bg", 10)) throw new HttpError(429, "سقف حذف پس‌زمینه در این ساعت پر شده است");
 
   const form = new FormData();
   form.set("image_file", new Blob([Buffer.from(source.data)], { type: source.mime }), "source-image");
@@ -22,10 +23,10 @@ export const POST = route(async (request) => {
       method: "POST", headers: { "X-Api-Key": key }, body: form, signal: AbortSignal.timeout(30_000),
     });
   } catch {
-    throw new HttpError(502, "Background removal service is unavailable");
+    throw new HttpError(502, "سرویس حذف پس‌زمینه در دسترس نیست");
   }
-  if (!result.ok) throw new HttpError(502, result.status === 402 ? "Background removal credits are exhausted" : "Background removal failed");
-  if (Number(result.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) throw new HttpError(413, "Processed image is too large");
+  if (!result.ok) throw new HttpError(502, result.status === 402 ? "اعتبار حذف پس‌زمینه تمام شده است" : "پس‌زمینه حذف نشد");
+  if (Number(result.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) throw new HttpError(413, "تصویر پردازش‌شده بیش از حد بزرگ است");
   const bytes = new Uint8Array(await result.arrayBuffer());
   try {
     return json({ upload: await saveUpload(user.id, "background-removed.png", bytes) }, 201);

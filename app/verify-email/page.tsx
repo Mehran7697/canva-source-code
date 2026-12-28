@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { AccountAction } from "@/components/auth/account-action";
 import { AuthShell } from "@/components/auth/auth-shell";
 
-export const metadata: Metadata = { title: "Verify email" };
+export const metadata: Metadata = { title: "تأیید ایمیل" };
 
 export default function VerifyEmailPage() {
-  return <AuthShell title="Verify your email" subtitle="Confirm your address to finish setting up your account."><Suspense><AccountAction purpose="verify" /></Suspense></AuthShell>;
+  return <AuthShell title="ایمیلت را تأیید کن" subtitle="برای تکمیل ساخت حساب، نشانی ایمیلت را تأیید کن."><Suspense><AccountAction purpose="verify" /></Suspense></AuthShell>;
 }

@@ -1,11 +1,9 @@
-import { HttpError, json, requireApiUser, route } from "@/lib/server/http";
-import { removeMember } from "@/lib/server/workspaces";
+import { json, route } from "@/lib/server/http";
+import { requirePanelOwner, setEventGrant } from "@/lib/server/panel-access";
 
-type Ctx = RouteContext<"/api/workspaces/[id]/members/[userId]">;
-
-export const DELETE = route(async (_request, ctx: Ctx) => {
-  const user = await requireApiUser();
+export const DELETE = route(async (_request, ctx: RouteContext<"/api/workspaces/[id]/members/[userId]">) => {
+  const owner = await requirePanelOwner();
   const { id, userId } = await ctx.params;
-  if (!await removeMember(user.id, id, userId)) throw new HttpError(403, "Cannot remove this member");
+  await setEventGrant(owner, { workspaceId: id, userId, role: null });
   return json({ ok: true });
 });
