@@ -1,14 +1,9 @@
-import { assertStudioDesign, requireStudioUser } from "@/lib/server/panel-access";
+import { designRoute } from "@/lib/server/design-route";
 import { getDesignStatus } from "@/lib/server/designs";
 import { execute, query } from "@/lib/server/db";
-import { HttpError, json, route } from "@/lib/server/http";
+import { HttpError, json } from "@/lib/server/http";
 
-type Ctx = RouteContext<"/api/designs/[id]/presence">;
-
-export const POST = route(async (_request, ctx: Ctx) => {
-  const user = await requireStudioUser();
-  const { id } = await ctx.params;
-  await assertStudioDesign(user, id);
+export const POST = designRoute("studio", async (_request, { id }, user) => {
   const status = await getDesignStatus(user.id, id);
   if (!status) throw new HttpError(404, "طرح پیدا نشد");
   const now = Date.now();

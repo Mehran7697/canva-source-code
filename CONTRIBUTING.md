@@ -28,6 +28,14 @@ For data-layer tests, set `TEST_DATABASE_URL` to a **separate disposable databas
 - Do not commit `.env`, credentials, generated build output, or real user data.
 - Add a dependency only when the existing stack cannot reasonably solve the problem, and explain why in the pull request.
 
+### Engineering principles
+
+- **KISS:** choose the simplest implementation that preserves required behavior. Prefer clear functions and existing components over custom frameworks.
+- **YAGNI:** implement current requirements only. Do not add speculative options, dependencies or extension points.
+- **DRY:** consolidate repeated behavior into one tested function when the rules truly match. Keep distinct policies explicit.
+- **Decorator pattern:** use small functional wrappers or component composition for genuinely shared cross-cutting behavior, such as the design-access route decorator. Avoid inheritance or generic decorator frameworks.
+- Preserve permissions, saved design formats, user-facing behavior and API contracts. Add focused regression tests and measure improvement by reduced repetition and passing checks.
+
 ## Verify
 
 Run the checks relevant to your change before opening a pull request:

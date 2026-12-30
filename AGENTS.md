@@ -36,3 +36,7 @@ Before the final response, run one reporting pass. If candidates remain, run `np
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## PosterMaker engineering principles
+
+Follow the KISS, YAGNI, DRY and Decorator guidance in [CONTRIBUTING.md](CONTRIBUTING.md#engineering-principles). Preserve existing behavior and verify changes with focused tests.

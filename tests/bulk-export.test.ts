@@ -22,6 +22,8 @@ describe("bulk generation", () => {
   });
   it("rejects batches above the graphic count limit before rendering", async () => {
     const doc = blankDoc(100, 100); doc.pages = Array.from({ length: 100 }, (_, i) => ({ ...doc.pages[0], id: `page-${i}` }));
-    await expect(exportCsvTemplates(doc, parseCsv("name\n" + "Ada\n".repeat(21)), {}, { signal: new AbortController().signal, onProgress: vi.fn() })).rejects.toThrow("2,000");
+    vi.mocked(renderPage).mockClear();
+    await expect(exportCsvTemplates(doc, parseCsv("name\n" + "Ada\n".repeat(21)), {}, { signal: new AbortController().signal, onProgress: vi.fn() })).rejects.toThrow(/\u06f2\u066c\u06f0{3}/);
+    expect(renderPage).not.toHaveBeenCalled();
   });
 });

@@ -1,25 +1,17 @@
 import { isPanelOwner } from "@/lib/server/panel-users";
-import { assertStudioDesign, requireStudioUser, requirePanelOwner } from "@/lib/server/panel-access";
-import { HttpError, json, readJson, route } from "@/lib/server/http";
+import { designRoute } from "@/lib/server/design-route";
+import { HttpError, json, readJson } from "@/lib/server/http";
 import { DesignConflictError, deleteDesign, getDesign, purgeDesign, restoreDesign, updateDesign } from "@/lib/server/designs";
 import { MAX_DOC_BYTES, patchDesignSchema } from "@/lib/server/schemas";
 import { parseDesignDoc, type DesignDoc } from "@/lib/design/types";
 
-type Ctx = RouteContext<"/api/designs/[id]">;
-
-export const GET = route(async (_request, ctx: Ctx) => {
-  const user = await requireStudioUser();
-  const { id } = await ctx.params;
-  await assertStudioDesign(user, id);
+export const GET = designRoute("studio", async (_request, { id }, user) => {
   const design = await getDesign(user.id, id);
   if (!design) throw new HttpError(404, "طرح پیدا نشد");
   return json({ design });
 });
 
-export const PATCH = route(async (request, ctx: Ctx) => {
-  const user = await requireStudioUser();
-  const { id } = await ctx.params;
-  await assertStudioDesign(user, id);
+export const PATCH = designRoute("studio", async (request, { id }, user) => {
   const body = await readJson(request, patchDesignSchema, MAX_DOC_BYTES);
   if (body.folderId !== undefined && !isPanelOwner(user)) throw new HttpError(403, "جابجایی پوشه فقط برای مالک مجاز است.");
   let doc: DesignDoc | undefined;
@@ -40,19 +32,13 @@ export const PATCH = route(async (request, ctx: Ctx) => {
   }
 });
 
-export const DELETE = route(async (request, ctx: Ctx) => {
-  const user = await requirePanelOwner();
-  const { id } = await ctx.params;
-  await assertStudioDesign(user, id);
+export const DELETE = designRoute("owner", async (request, { id }, user) => {
   const permanent = new URL(request.url).searchParams.get("permanent") === "1";
   if (!(await (permanent ? purgeDesign(user.id, id) : deleteDesign(user.id, id)))) throw new HttpError(404, "طرح پیدا نشد");
   return json({ ok: true });
 });
 
-export const POST = route(async (_request, ctx: Ctx) => {
-  const user = await requirePanelOwner();
-  const { id } = await ctx.params;
-  await assertStudioDesign(user, id);
+export const POST = designRoute("owner", async (_request, { id }, user) => {
   if (!(await restoreDesign(user.id, id))) throw new HttpError(404, "طرح در سطل زباله پیدا نشد");
   return json({ ok: true });
 });

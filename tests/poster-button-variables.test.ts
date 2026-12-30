@@ -102,7 +102,7 @@ describe("named poster button variables", () => {
     const commit = vi.fn();
     const getActiveObject = vi.fn().mockReturnValue(undefined);
     const engine = Object.assign(Object.create(EditorEngine.prototype), {
-      canvas: { getActiveObject, getObjects: () => [group, other] },
+      canvas: { getActiveObject, getObjects: () => [group, other], requestRenderAll: vi.fn() },
       pages: doc.pages, active: 0, posterFields: [name], commit,
     }) as EditorEngine;
 
