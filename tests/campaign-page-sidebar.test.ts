@@ -2,14 +2,15 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { CampaignPageSidebar } from "@/components/editor/campaign-page-sidebar";
+import { CampaignPageSidebar, campaignRowHeight } from "@/components/editor/campaign-page-sidebar";
 import type { PageInfo } from "@/components/editor/engine";
+vi.mock("@/components/design-preview",()=>({DesignPreview:()=>createElement("img",{alt:""})}));
 it("pins start and finish around the independently scrollable content list, and exposes append", async()=>{
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   const pages:PageInfo[]=Array.from({length:16},(_,i)=>({id:"p"+i,background:"#fff",data:{id:"p"+i,background:"#fff",objects:[],flowRole:i===0?"start":i===15?"end":"content"}}));
   const select=vi.fn(),append=vi.fn(),move=vi.fn();
   const host=document.body.appendChild(document.createElement("div")),root=createRoot(host);
-  const render=(activeIndex:number,busy=false)=>act(async()=>root.render(createElement(CampaignPageSidebar,{pages,activeIndex,busy,onSelect:select,onAppend:append,onMove:move})));
+  const render=(activeIndex:number,busy=false)=>act(async()=>root.render(createElement(CampaignPageSidebar,{pages,activeIndex,width:900,height:1200,busy,onSelect:select,onAppend:append,onMove:move})));
   try{
     await render(14);
     const nav=host.querySelector("nav")!;
@@ -19,8 +20,8 @@ it("pins start and finish around the independently scrollable content list, and 
     const plus=nav.querySelector<HTMLButtonElement>('[aria-label="افزودن صفحه قبل از پایان"]')!;
     expect(middle.querySelectorAll("button")).toHaveLength(14);
     const buttons = Array.from(middle.querySelectorAll("button"));
-    expect(buttons.every(button=>button.draggable && button.classList.contains("h-10"))).toBe(true);
-    expect(nav.querySelectorAll("img")).toHaveLength(0);
+    expect(buttons.every(button=>button.draggable && button.hasAttribute("data-campaign-page-card"))).toBe(true);
+    expect(nav.querySelectorAll("img")).toHaveLength(16);
     expect(buttons.every(button=>button.textContent?.includes("محتوا"))).toBe(true);
     expect(start.draggable || end.draggable || plus.draggable).toBe(false);
     const dataTransfer = {setData:vi.fn(),effectAllowed:"",dropEffect:""};
@@ -53,3 +54,5 @@ it("pins start and finish around the independently scrollable content list, and 
     expect([...nav.querySelectorAll("button")].every(button=>button.disabled)).toBe(true);
   }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals()}
 });
+
+it("fits four middle rows, then compacts to fit five and stops shrinking",()=>{const four=campaignRowHeight(594,4),five=campaignRowHeight(594,5);expect(four*6+106).toBeLessThanOrEqual(594);expect(five*7+110).toBeLessThanOrEqual(594);expect(five).toBeLessThan(four);expect(campaignRowHeight(594,30)).toBe(five);expect(campaignRowHeight(100,20)).toBe(48);});

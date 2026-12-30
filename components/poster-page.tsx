@@ -187,13 +187,40 @@ export function PosterPage({
       {(!responsive || canvas) && <DesignPreview className={bare ? "poster-art" : undefined} page={displayPage} width={displayWidth} height={displayHeight} alt={alt} maxSize={1600} />}
       {scale > 0 && (
         <div className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ width: displayWidth, height: displayHeight, transform: `scale(${scale})` }}>
-          {sentences.map((sentence, index) => <div key={"sentence-" + index} data-poster-sentence-input=""
-            dir={sentence.direction} className="absolute left-0 top-0 origin-top-left"
-            style={{ ...sentence.style, width: sentence.width, minHeight: sentence.height, transform: sentence.transform }}>
+          {sentences.map((sentence, index) => {
+            const directTyping = !disabled && sentence.fieldIds.length === 1 && sentence.parts.some(part => part.text === "…" && part.fieldId === sentence.fieldIds[0]) &&
+              fields.get(sentence.fieldIds[0])?.kind !== "choice";
+            return <div key={"sentence-" + index} data-poster-sentence-input=""
+            dir={sentence.direction} className={"absolute left-0 top-0 origin-top-left" + (directTyping ? " pointer-events-auto cursor-text" : "")}
+            style={{ ...sentence.style, width: sentence.width, minHeight: sentence.height, transform: sentence.transform }}
+            onClick={directTyping ? event => {
+              if (event.target instanceof HTMLInputElement) return;
+              const input = event.currentTarget.querySelector<HTMLInputElement>("[data-poster-inline-typing] input");
+              if (!input || input.disabled) return;
+              input.focus({preventScroll:true});
+              const end=input.value.length;
+              input.setSelectionRange(end,end);
+            } : undefined}>
             {sentence.parts.map((part, partIndex) => {
               const field = part.fieldId && sentence.fieldIds.includes(part.fieldId) ? fields.get(part.fieldId) : undefined;
               if (!field) return <span key={partIndex}>{part.fieldId ? "…" : part.text}</span>;
               const value = entries[field.id] ?? "";
+              if (field.kind === "choice") return <select key={partIndex} aria-label={field.label} aria-required={field.required} disabled={disabled} dir={sentence.direction}
+                value={value} onChange={event => onEntry(field, event.target.value)}
+                className="pointer-events-auto inline-block max-w-full cursor-pointer border-0 border-b-2 border-current bg-transparent px-1 align-baseline text-inherit focus:outline-none focus:border-brand-700 focus:bg-brand-50/40"
+                style={{ font: "inherit", color: "inherit", letterSpacing: "inherit", textAlign: "center", width: `${Math.min(24, Math.max(4, [...value].length + 3))}ch`, maxWidth:"100%" }}>
+                <option value="" disabled={field.required}>…</option>
+                {field.options.map(option => <option key={option} value={option} style={{ color: "#1f2937" }}>{option}</option>)}
+              </select>;
+              if(part.text==="…") return <span key={partIndex} data-poster-inline-typing="" className="poster-inline-blank relative inline-block max-w-full align-baseline">
+                <input type="text" aria-label={field.label} aria-required={field.required} dir="auto" autoComplete="off"
+                  inputMode={field.textFormat === "digits" || field.kind === "nationalId" || field.kind === "mobile" ? "numeric" : undefined}
+                  disabled={disabled} maxLength={200} value={value} placeholder="…" size={Math.min(28,Math.max(2,[...value].length+1))}
+                  className="pointer-events-auto inline-block max-w-full cursor-text border-0 bg-transparent text-inherit placeholder:text-current focus:outline-none"
+                  style={{font:"inherit",letterSpacing:"inherit",textAlign:"center",caretColor:"currentColor",fieldSizing:"content",minWidth:"2ch",maxWidth:"100%",paddingInline:".12em"} as CSSProperties}
+                  onChange={event=>onEntry(field,event.target.value)}/>
+                {!value&&!disabled&&<span aria-hidden="true" className="poster-blank-caret" />}
+              </span>;
               return <input key={partIndex} type="text" aria-label={field.label} aria-required={field.required} dir="auto"
                 inputMode={field.textFormat === "digits" || field.kind === "nationalId" || field.kind === "mobile" ? "numeric" : undefined}
                 disabled={disabled} maxLength={200} value={value}
@@ -202,7 +229,7 @@ export function PosterPage({
                 style={{ font: "inherit", letterSpacing: "inherit", textAlign: "center", caretColor: "currentColor", fieldSizing: "content", minWidth: "5ch", maxWidth: "100%" } as CSSProperties}
                 onChange={event => onEntry(field, event.target.value)} />;
             })}
-          </div>)}
+          </div>})}
           {placements.map(({ field, theme, readOnly, width, height, transform, style, axisScaleX, axisScaleY }, index) => {
             const common = "block w-full border-0 bg-transparent outline-none";
             const choiceX = Math.max(0.001, scale * axisScaleX);

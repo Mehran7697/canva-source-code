@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* The inline answer is part of the sentence, not another form box. */
+@keyframes poster-blank-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.poster-blank-caret { position:absolute; inset-inline-start:0; top:.22em; height:.86em; width:.065em; min-width:1px; border-radius:1px; background:currentColor; pointer-events:none; animation:poster-blank-blink 1.1s step-end infinite; }
+.poster-inline-blank:focus-within .poster-blank-caret { visibility:hidden; }
+.poster-inline-blank input:focus { outline:none; }
+.poster-inline-blank input:focus::placeholder { opacity:0; }
+@media (prefers-reduced-motion: reduce) { .poster-blank-caret { animation:none; } }
+
+
 @font-face {
   font-family: "IRANSansX FaNum";
   src: url("/fonts/iransansx-fanum-regular.woff2") format("woff2"), url("../node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2") format("woff2");

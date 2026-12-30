@@ -216,10 +216,10 @@ function SentenceVariables({ layerId, content, initial, initialInput }: { layerI
     <label className="block text-xs font-medium">نقش متغیر داخل جمله
       <select aria-label="نقش متغیر داخل جمله" className="mt-1 w-full rounded-lg border p-2 text-sm" value={typing ? "input" : "output"} onChange={event => { setTyping(event.target.value === "input"); setId(""); }}>
         <option value="output">نمایش پاسخ در جمله</option>
-        <option value="input">تایپ پاسخ داخل جای خالی</option>
+        <option value="input">ورود یا انتخاب پاسخ داخل جای خالی</option>
       </select>
     </label>
-    {typing && <p className="text-xs text-ink-600">مخاطب روی جای خالی کلیک کرده و درست در همان محل تایپ می‌کند. متغیرهای متنی قابل استفاده‌اند.</p>}
+    {typing && <p className="text-xs text-ink-600">مخاطب روی جای خالی کلیک می‌کند و همان‌جا پاسخ را می‌نویسد یا یک گزینه انتخاب می‌کند.</p>}
     {incompatible && <p role="alert" className="text-xs text-danger-600">متغیر نامعتبر را از جمله بردار یا نقش نمایش پاسخ را انتخاب کن.</p>}
     <textarea ref={input} aria-label="متن جمله" dir="auto" rows={3}
       className="w-full rounded-lg border border-ink-200 bg-white p-2 text-sm" value={text} onChange={event => setText(event.target.value)} />

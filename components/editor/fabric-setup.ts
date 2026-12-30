@@ -1,7 +1,8 @@
 "use client";
 
 import { FabricObject, Gradient, Group, InteractiveFabricObject, StaticCanvas, util, type BaseFabricObject, type TFiller } from "fabric";
-import type { PageBackground, PageData, SerializedObject } from "@/lib/design/types";
+import { drawChoicePreviews } from "./choice-preview";
+import type { PageBackground, PageData, SerializedObject, PosterField } from "@/lib/design/types";
 import { loadFonts } from "@/lib/design/fonts";
 
 declare module "fabric" {
@@ -129,12 +130,15 @@ export async function renderPage(
   page: PageData,
   width: number,
   height: number,
-  options: { multiplier: number; format: "png" | "jpeg"; quality?: number; transparent?: boolean; strict?: boolean },
+  options: { multiplier: number; format: "png" | "jpeg"; quality?: number; transparent?: boolean; strict?: boolean; previewFields?: readonly PosterField[] },
 ): Promise<string> {
   configureFabric();
   await loadFonts(collectFonts(page.objects));
   const el = document.createElement("canvas");
-  const sc = new StaticCanvas(el, { width, height, enableRetinaScaling: false, renderOnAddRemove: false });
+  class ThumbnailCanvas extends StaticCanvas {
+    override _renderObjects(ctx:CanvasRenderingContext2D,objects:FabricObject[]):void{for(const object of objects){if(!object)continue;object.render(ctx);if(options.previewFields)drawChoicePreviews(ctx,[object],options.previewFields,true);}}
+  }
+  const sc = new (options.previewFields?ThumbnailCanvas:StaticCanvas)(el, { width, height, enableRetinaScaling: false, renderOnAddRemove: false });
   try {
     const objects = await enlivenSafe(page.objects, options.strict);
     sc.add(...objects);
@@ -163,11 +167,11 @@ export async function renderPageSvg(page: PageData, width: number, height: numbe
 }
 
 /** Small cards remain lightweight JPEG; larger previews retain text and line detail in lossless PNG. */
-export function renderThumbnail(page: PageData, width: number, height: number, maxSize = 480): Promise<string> {
+export function renderThumbnail(page: PageData, width: number, height: number, maxSize = 480,previewFields?:readonly PosterField[]): Promise<string> {
   if (maxSize >= 640) {
     const multiplier = Math.min(4, maxSize / Math.max(width, height));
-    return renderPage(page, width, height, { multiplier, format: "png" });
+    return renderPage(page, width, height, { multiplier, format: "png",previewFields });
   }
   const multiplier = Math.min(1, maxSize / Math.max(width, height));
-  return renderPage(page, width, height, { multiplier, format: "jpeg", quality: 0.75 });
+  return renderPage(page, width, height, { multiplier, format: "jpeg", quality: 0.75,previewFields });
 }

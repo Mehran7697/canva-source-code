@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { MoveDiagonal } from "lucide-react";
 import { useEditor } from "./editor-context";
 import type { EditorEngine } from "./engine";
 
@@ -10,7 +10,7 @@ export function removeFocusedElement(engine: EditorEngine, notify: (message:stri
   if (!selected || selected.locked) return false;
   const page = engine.getState().pages[engine.activeIndex]?.data;
   const active = engine.canvas.getActiveObjects();
-  if (page?.flowRule && active.some(object=>object.posterFieldId===page.flowRule?.fieldId)) {
+  if (page?.flowRule && active.some(object=>object.posterFieldId===page.flowRule?.fieldId||object.posterTextInput&&object.posterTextBindings?.some(binding=>binding.fieldId===page.flowRule?.fieldId))) {
     notify("این گزینه به شرط مسیر متصل است. ابتدا شرط مسیر را تغییر بده.", "error");
     return false;
   }
@@ -23,7 +23,7 @@ export function removeFocusedElement(engine: EditorEngine, notify: (message:stri
  * Reuse the very same Fabric canvas, document, history and autosave as professional mode.
  * Only its DOM host and interaction mode change. No second canvas or snapshot is saved.
  */
-export function FocusedLayoutCanvas({ pageNumber, onAdvanced, busy }: { pageNumber: string; onAdvanced: () => void; busy: boolean }) {
+export function FocusedLayoutCanvas({ pageNumber, busy }: { pageNumber: string; busy: boolean }) {
   const { engine, state, notify } = useEditor();
   const hostRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -53,14 +53,16 @@ export function FocusedLayoutCanvas({ pageNumber, onAdvanced, busy }: { pageNumb
     observer.observe(host);
     const onOutside = (event: PointerEvent) => {
       if (!(event.target instanceof Element) || surface.contains(event.target) || !engine.getState().selection) return;
-      if (event.target.closest("[data-focused-selection-panel], [data-focused-tool-tabs], [role=dialog], [role=menu]")) return;
+      if (event.target.closest("[data-focused-selection-panel], [data-campaign-details], [data-focused-tool-tabs], [data-selection-actions], [role=dialog], [role=menu], dialog[open]")) return;
       const focused=document.activeElement;
       if (focused instanceof HTMLElement && focused.closest("[data-focused-selection-panel]")) focused.blur();
       engine.deselect();
     };
+    const stopEditing=engine.canvas.on("text:editing:exited",()=>requestAnimationFrame(()=>{if(document.activeElement===document.body&&engine.canvas.getActiveObject())surfaceRef.current?.focus({preventScroll:true})}));
     document.addEventListener("pointerdown", onOutside, true);
     return () => {
       observer.disconnect();
+      stopEditing();
       document.removeEventListener("pointerdown", onOutside, true);
       engine.setFocusedLayout(false);
       if (wrapper.parentElement === host && previousHost.isConnected) previousHost.appendChild(wrapper);
@@ -89,18 +91,17 @@ export function FocusedLayoutCanvas({ pageNumber, onAdvanced, busy }: { pageNumb
     if (x || y) { event.preventDefault(); engine.nudge(x, y); }
   }
 
-  return <div ref={surfaceRef} data-focused-layout-canvas tabIndex={0} role="group"
+  return <div ref={surfaceRef} data-focused-layout-canvas data-focused-busy={busy?"true":undefined} tabIndex={0} role="group"
     aria-label="بوم قابل ویرایش؛ المان را انتخاب کن، بکش یا با کلیدهای جهت جابه‌جا کن. حذف با Delete."
     className="relative w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
     style={{aspectRatio: state.width / state.height}} onKeyDown={onKeyDown}
     onPointerDownCapture={event => {
-      if (event.target instanceof HTMLCanvasElement) surfaceRef.current?.focus({ preventScroll: true });
+      if (event.target instanceof HTMLCanvasElement&&!engine.isEditingText()) surfaceRef.current?.focus({ preventScroll: true });
     }}>
     <div ref={hostRef} dir="ltr" className={`absolute inset-0 flex items-center justify-center overflow-hidden bg-white ${busy?"pointer-events-none":""}`} />
     <span className="pointer-events-none absolute left-2 top-2 z-10 rounded-full border border-white/35 bg-black/45 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm backdrop-blur-md">صفحهٔ {pageNumber}</span>
     <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
-      <button type="button" aria-label="ویرایش حرفه‌ای همین صفحه" title="ویرایش حرفه‌ای همین صفحه" onClick={onAdvanced} disabled={busy} className="grid h-8 w-8 place-items-center rounded-full border border-white/35 bg-black/45 text-white shadow-sm backdrop-blur-md transition-colors hover:bg-black/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><Pencil size={15}/></button>
-      {selection && !selection.locked && <button type="button" aria-label="حذف المان انتخاب‌شده" title="حذف المان (Delete)" onClick={remove} disabled={busy} className="grid h-8 w-8 place-items-center rounded-full border border-white/35 bg-black/45 text-white shadow-sm backdrop-blur-md transition-colors hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><Trash2 size={15}/></button>}
+      {selection?.editingText&&<button type="button" aria-label="پایان ویرایش متن و تغییر اندازه" title="پایان ویرایش متن و تغییر اندازه (Esc)" onClick={()=>{engine.finishTextEditing();surfaceRef.current?.focus({preventScroll:true})}} className="grid h-8 w-8 place-items-center rounded-full border border-white/35 bg-black/45 text-white shadow-sm backdrop-blur-md hover:bg-black/65"><MoveDiagonal size={16}/></button>}
     </div>
   </div>;
 }

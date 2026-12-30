@@ -29,6 +29,7 @@ export const pageSchema = z.object({
   id: z.string().min(1).max(64),
   name: z.string().max(120).optional(),
   flowRole: z.enum(["start", "content", "end"]).optional(),
+  focusedTextOrder: z.array(z.string().max(64)).max(MAX_OBJECTS_PER_PAGE).optional(),
   flowRule: z.object({ fieldId: z.uuid(), routes: z.array(z.object({ value: z.string().max(80), targetPageId: z.string().min(1).max(64) })).max(30) }).optional(),
   transitionFrom: z.object({ pageId: z.string().min(1).max(64), kind: pageTransitionKindSchema }).optional(),
   background: backgroundSchema,

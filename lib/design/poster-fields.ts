@@ -38,11 +38,11 @@ export function posterTextBindings(layer: SerializedObject): PosterTextBinding[]
   if (!isPosterTextLayer(String(layer.type)) || !Array.isArray(layer.posterTextBindings)) return [];
   return layer.posterTextBindings.slice(0, 30).filter((entry): entry is PosterTextBinding =>
     !!entry && typeof entry.token === "string" && entry.token.length <= 100 &&
-    /^\{\{[^{}\r\n]+\}\}$/.test(entry.token) && typeof entry.fieldId === "string");
+    (/^\{\{[^{}\r\n]+\}\}$/.test(entry.token) || (layer.posterTextInput === true && entry.token === "…")) && typeof entry.fieldId === "string");
 }
 
 export function canTypePosterText(field: PosterField): boolean {
-  return canInsertPosterText(field) && field.kind !== "choice";
+  return canInsertPosterText(field) && (field.kind !== "choice" || field.choiceView !== "checkboxes");
 }
 
 export function posterSentenceInputFields(layer: SerializedObject, fields: ReadonlyMap<string, PosterField>): PosterField[] {
@@ -58,7 +58,7 @@ export function posterSentenceInputFields(layer: SerializedObject, fields: Reado
 /** Split a sentence into literal text and linked blanks without evaluating user input. */
 export function posterSentenceParts(text: string, bindings: PosterTextBinding[]): { text: string; fieldId?: string }[] {
   const tokens = new Map(bindings.map(binding => [binding.token, binding.fieldId]));
-  return text.split(/(\{\{[^{}\r\n]+\}\})/g).filter(Boolean).map(part => ({ text: part, fieldId: tokens.get(part) }));
+  return text.split(tokens.has("…") ? /(\{\{[^{}\r\n]+\}\}|…)/g : /(\{\{[^{}\r\n]+\}\})/g).filter(Boolean).map(part => ({ text: part, fieldId: tokens.get(part) }));
 }
 
 export type PosterComputedText =
@@ -283,7 +283,7 @@ export function personalizePoster(doc: DesignDoc, values: ReadonlyMap<string, Po
     const bindings = posterTextBindings(layer);
     if (bindings.length && typeof layer.text === "string") {
       const byToken = new Map(bindings.map(binding => [binding.token, binding.fieldId]));
-      const text = layer.text.replace(/\{\{[^{}\r\n]+\}\}/g, token => {
+      const text = layer.text.replace(byToken.has("…") ? /\{\{[^{}\r\n]+\}\}|…/g : /\{\{[^{}\r\n]+\}\}/g, token => {
         const id = byToken.get(token);
         if (!id) return token;
         const variable = fields.get(id);

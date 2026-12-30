@@ -44,6 +44,9 @@ import { hasPageTransitions } from "@/lib/design/page-transitions";
 import { isGuidedEvent } from "@/lib/design/guided-event";
 import { PageStrip } from "./page-strip";
 import { FocusedCampaign } from "./focused-campaign";
+import { removeFocusedElement } from "./focused-layout-canvas";
+import { Dialog } from "@/components/ui/dialog";
+import { Popover } from "@/components/ui/popover";
 import { PositionPanel } from "./position-panel";
 import { SelectionActions } from "./selection-actions";
 import { SelectionInspector } from "./selection-inspector";
@@ -98,9 +101,9 @@ export function Editor({ design }: { design: EditorDesign }) {
   const [title, setTitle] = useState(design.title);
   const [panel, setPanel] = useState<PanelId | null>("templates");
   const guidedDesign = isGuidedEvent(design.doc.pages);
-  const [advancedMode, setAdvancedMode] = useState(false);
-  const focusedMode = guidedDesign && !advancedMode;
-  const [dialog, setDialog] = useState<"download" | "share" | "resize" | "shortcuts" | null>(null);
+  const focusedMode = guidedDesign;
+  const [campaignHeader,setCampaignHeader]=useState<HTMLDivElement|null>(null);
+  const [dialog, setDialog] = useState<"download" | "share" | "resize" | "shortcuts" | "bulk" | null>(null);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [panning, setPanning] = useState(false);
@@ -436,21 +439,20 @@ export function Editor({ design }: { design: EditorDesign }) {
 
   // System clipboard: our own copies carry a marker; images upload; plain text becomes a text box.
   useEffect(() => {
-    if (focusedMode) return;
     const isFormField = (t: EventTarget | null) =>
       t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "SELECT"].includes(t.tagName) || (t.tagName === "TEXTAREA" && !t.closest(".canvas-container")));
     const onCopy = (e: ClipboardEvent) => {
       const eng = engineRef.current;
-      if (!eng || isFormField(e.target) || eng.isEditingText()) return;
+      if (!eng || isFormField(e.target) || eng.isEditingText() || focusedMode&&(document.querySelector("dialog[open]") || !(e.target instanceof Element&&e.target.closest("[data-focused-layout-canvas]")))) return;
       if (eng.copy()) {
         e.preventDefault();
         e.clipboardData?.setData("text/plain", CLIPBOARD_MARKER + Date.now());
-        if (e.type === "cut") eng.deleteSelection();
+        if (e.type === "cut") { if(focusedMode) removeFocusedElement(eng,notify); else eng.deleteSelection(); }
       }
     };
     const onPaste = (e: ClipboardEvent) => {
       const eng = engineRef.current;
-      if (!eng || isFormField(e.target) || eng.isEditingText()) return;
+      if (!eng || isFormField(e.target) || eng.isEditingText() || focusedMode&&(document.querySelector("dialog[open]") || !(e.target instanceof Element&&e.target.closest("[data-focused-layout-canvas]")))) return;
       const data = e.clipboardData;
       if (!data) return;
       const files = Array.from(data.files).filter((f) => f.type.startsWith("image/"));
@@ -472,9 +474,9 @@ export function Editor({ design }: { design: EditorDesign }) {
       document.removeEventListener("cut", onCopy);
       document.removeEventListener("paste", onPaste);
     };
-  }, [addImageFiles, focusedMode]);
+  }, [addImageFiles, focusedMode,notify]);
 
-  useShortcuts(focusedMode ? null : engine, {
+  useShortcuts(engine, {
     save: () => void saveNow(),
     fit: () => fit(),
     zoom: (factor) => {
@@ -486,7 +488,8 @@ export function Editor({ design }: { design: EditorDesign }) {
     },
     showShortcuts: () => setDialog("shortcuts"),
     setPanning,
-  });
+    removeFocused:()=>{if(engine)removeFocusedElement(engine,notify)},
+  },focusedMode);
 
   const ctx = useMemo<EditorContextValue | null>(() => (engine ? { engine, state, designId: design.id, notify } : null), [engine, state, design.id, notify]);
 
@@ -508,7 +511,7 @@ export function Editor({ design }: { design: EditorDesign }) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-ink-100">
       {/* Top bar */}
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-to-r from-brand-700 via-brand-600 to-[#a34bd8] px-2 text-white sm:px-3">
+      <header className={`flex shrink-0 items-center gap-2 bg-gradient-to-r from-brand-700 via-brand-600 to-[#a34bd8] px-2 text-white sm:px-3 ${focusedMode?"min-h-14 flex-wrap py-1 lg:h-14 lg:flex-nowrap lg:py-0":"h-14"}`}>
         <Link href="/dashboard" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white" aria-label="بازگشت به خانه">
           <Home size={18} aria-hidden="true" />
         </Link>
@@ -523,14 +526,21 @@ export function Editor({ design }: { design: EditorDesign }) {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           }}
           maxLength={120}
-          className="h-9 w-32 min-w-0 rounded-md bg-transparent px-2 text-sm font-medium placeholder:text-white/60 hover:bg-white/10 focus:bg-white/15 focus:outline-none sm:w-64"
+          className={`h-9 min-w-0 rounded-md bg-transparent px-2 text-sm font-medium placeholder:text-white/60 hover:bg-white/10 focus:bg-white/15 focus:outline-none ${focusedMode?"w-24 sm:w-40 xl:w-52":"w-32 sm:w-64"}`}
         />
         <span className="hidden items-center gap-1.5 text-xs text-white/80 md:flex" role="status" aria-live="polite">
           {statusView.icon} {statusView.text}
         </span>
         {participants.length > 0 && <span className="hidden truncate text-xs text-white/80 lg:inline" title={participants.map((person) => person.name).join(", ")}>{participants.map((person) => person.name).join(", ")} در حال ویرایش</span>}
-        <div className="ms-auto flex items-center gap-1">
-          {guidedDesign && <Button size="sm" variant="glass" disabled={!engine} onClick={() => { engine?.deselect(); setPanel("templates"); setAdvancedMode(mode => !mode); }}><LayoutTemplate size={16}/>{focusedMode ? "ویرایش حرفه‌ای" : "بازگشت به ساخت ساده"}</Button>}
+        {focusedMode&&<div ref={setCampaignHeader} className="order-last min-w-0 basis-full overflow-hidden lg:order-none lg:flex-1 lg:basis-auto"/>}
+        <div className="ms-auto flex shrink-0 items-center gap-1">
+          {focusedMode&&<><IconButton label="میان‌برهای صفحه‌کلید (?)" className="text-white hover:bg-white/15" onClick={()=>setDialog("shortcuts")}><Keyboard size={17}/></IconButton>
+          <Popover label="عملیات طرح" trigger={({toggle,open})=><button type="button" aria-label="عملیات طرح" aria-expanded={open} title="خروجی و اندازه طرح" onClick={toggle} className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-white hover:bg-white/15"><Download size={16}/><span className="hidden xl:inline">خروجی</span></button>}>{close=><div className="grid w-44 gap-1 text-xs">
+            <Button size="sm" variant="ghost" onClick={()=>{close();setDialog("download")}}><Download size={15}/> دانلود طرح</Button>
+            {design.canPublish!==false&&<Button size="sm" variant="ghost" onClick={async()=>{close();if(await saveNow())setDialog("share");else notify("ابتدا طرح را ذخیره کن.","error")}}><Share2 size={15}/> اشتراک‌گذاری</Button>}
+            <Button size="sm" variant="ghost" onClick={()=>{close();setDialog("resize")}}><Scaling size={15}/> تغییر اندازه</Button>
+            <Button size="sm" variant="ghost" onClick={()=>{close();setDialog("bulk")}}><FileSpreadsheet size={15}/> ساخت گروهی</Button>
+          </div>}</Popover></>}
           {!focusedMode && ((design.doc.bookFestival || design.doc.storyPoster || isGuidedEvent(state.pages.map(page => page.data)) || hasPageTransitions(state.pages.map(page => page.data)))) && <Button size="sm" variant="glass" aria-label="پیش‌نمایش تعاملی" title="پیش‌نمایش تعاملی" disabled={!engine} onClick={openInteractivePreview}>
             <Eye size={16} /><span className="hidden lg:inline">پیش‌نمایش تعاملی</span>
           </Button>}
@@ -578,7 +588,7 @@ export function Editor({ design }: { design: EditorDesign }) {
         </div>
       )}
 
-      {focusedMode && (ctx ? <EditorContext value={ctx}><FocusedCampaign onPreview={openInteractivePreview} onAdvanced={() => { engine?.deselect(); setPanel("templates"); setAdvancedMode(true); }}/></EditorContext> : <div className="flex flex-1 items-center justify-center text-brand-600"><Spinner size={24}/></div>)}
+      {focusedMode && (ctx ? <EditorContext value={ctx}><FocusedCampaign headerHost={campaignHeader} onPreview={openInteractivePreview} onOpenBulk={()=>setDialog("bulk")}/></EditorContext> : <div className="flex flex-1 items-center justify-center text-brand-600"><Spinner size={24}/></div>)}
       <div className={focusedMode ? "hidden" : "flex min-h-0 flex-1 flex-col-reverse md:flex-row"} aria-hidden={focusedMode || undefined}>
         {/* Left rail */}
         <nav className="flex shrink-0 overflow-x-auto border-t border-ink-200 bg-white md:w-[76px] md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-e md:border-t-0 md:py-2" aria-label="پنل‌های ویرایشگر">
@@ -711,9 +721,10 @@ export function Editor({ design }: { design: EditorDesign }) {
             return save.current.base;
           }} hasPosterFields={state.posterFields.some((field) => field.kind !== "button")} responsivePoster={state.posterLayout === "responsive"} posterPresentation={dialog === "share" && isPosterShare({ version: 1, width: state.width, height: state.height, pages: state.pages.map((page) => page.data), posterFields: state.posterFields, posterLayout: state.posterLayout })} />
           <ResizeDialog open={dialog === "resize"} onClose={() => setDialog(null)} />
+          <Dialog open={dialog==="bulk"} onClose={()=>setDialog(null)} title="ساخت گروهی" width="max-w-3xl"><div className="max-h-[70vh] overflow-y-auto"><BulkPanel/></div></Dialog>
         </EditorContext>
       )}
-      <ShortcutsDialog open={dialog === "shortcuts"} onClose={() => setDialog(null)} />
+      <ShortcutsDialog open={dialog === "shortcuts"} onClose={() => setDialog(null)} focused={focusedMode}/>
 
       <div className="pointer-events-none fixed bottom-28 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
         {toasts.map((t) => (

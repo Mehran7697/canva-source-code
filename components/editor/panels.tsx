@@ -174,7 +174,7 @@ export function TemplatesPanel({onApplied}: {onApplied?:()=>void} = {}) {
   };
   const query = normalizeSearch(q);
   const counters = useMemo(() => COUNTER_TEMPLATES.filter(t => (!cat || cat === "counter") && (!query || normalizeSearch(t.name + " " + t.hint + " شمارنده آمار").includes(query))).map(template => ({ template, preview: counterTemplatePreview(template) })), [cat, query]);
-  const list = EDUCATIONAL_TEMPLATES.filter(t => (!guidedRole || stageForEducation(t.id) === guidedRole) && (!cat || t.id === cat || cat === "questions" && isEducationalQuestion(t.id)) &&
+  const list = EDUCATIONAL_TEMPLATES.filter(t => t.id !== "inline-blank-choice" && (!guidedRole || stageForEducation(t.id) === guidedRole) && (!cat || t.id === cat || cat === "questions" && isEducationalQuestion(t.id) || cat === "blank" && ["blank-choice","inline-blank-choice","inline-blank-text","two-blanks"].includes(t.id)) &&
     (!query || normalizeSearch(t.name + " " + t.hint + " " + EDUCATIONAL_CATEGORIES.find(c => c.id === t.id)?.label).includes(query)));
   return (
     <div dir="rtl">
@@ -265,7 +265,7 @@ export function TemplatesPanel({onApplied}: {onApplied?:()=>void} = {}) {
   );
 }
 
-export function ElementsPanel({compact=false,initialCategory="shape"}:{compact?:boolean;initialCategory?:ElementCategory}={}) {
+export function ElementsPanel({compact=false,ribbon=false,gallery=false,initialCategory="shape"}:{compact?:boolean;ribbon?:boolean;gallery?:boolean;initialCategory?:ElementCategory}={}) {
   const { engine, state, notify } = useEditor();
   const id = useId();
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -275,7 +275,7 @@ export function ElementsPanel({compact=false,initialCategory="shape"}:{compact?:
 
   return (
     <div dir="rtl">
-      <div role="tablist" aria-label="دسته‌بندی عناصر" className={`${compact?"mb-1.5":"mb-3"} flex flex-wrap gap-1.5`}>
+      <div className={ribbon?"flex min-w-0 items-center gap-2":""}><div role="tablist" aria-label="دسته‌بندی عناصر" className={`${ribbon?"shrink-0":compact?"mb-1.5":"mb-3"} flex flex-wrap gap-1.5`}>
         {ELEMENT_CATEGORIES.map(({ id: kind, label }, index) => (
           <button
             key={kind}
@@ -305,7 +305,7 @@ export function ElementsPanel({compact=false,initialCategory="shape"}:{compact?:
           </button>
         ))}
       </div>
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجوی عناصر" aria-label="جست‌وجوی عناصر" />
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجوی عناصر" aria-label="جست‌وجوی عناصر" className={ribbon?"h-7 min-w-0 text-xs":undefined} /></div>
       {ELEMENT_CATEGORIES.map(({ id: kind, items }) => {
         const matches = items.filter((item) => normalizeSearch(item.label).includes(query) || item.id.includes(query));
         return (
@@ -315,10 +315,10 @@ export function ElementsPanel({compact=false,initialCategory="shape"}:{compact?:
             id={`${id}-panel-${kind}`}
             aria-labelledby={`${id}-tab-${kind}`}
             hidden={category !== kind}
-            className={compact?"mt-1.5":"mt-3"}
+            className={ribbon?"mt-1":compact?"mt-1.5":"mt-3"}
           >
             {kind === "icon" ? (category === kind && <IconLibrary compact={compact} query={query} onDrag={(event, id) => setDrag(event, { kind, id })} />) : matches.length ? (
-              <div className={compact?"grid grid-cols-[repeat(auto-fill,minmax(52px,1fr))] gap-1.5":"grid grid-cols-4 gap-2"}>
+              <div className={gallery?"grid grid-cols-6 gap-1":ribbon?"flex gap-1 overflow-x-auto pb-0.5":compact?"grid grid-cols-[repeat(auto-fill,minmax(52px,1fr))] gap-1.5":"grid grid-cols-4 gap-2"}>
                 {matches.map((item) => (
                   <button
                     key={item.id}
@@ -326,7 +326,7 @@ export function ElementsPanel({compact=false,initialCategory="shape"}:{compact?:
                     draggable
                     onDragStart={(e) => setDrag(e, { kind, id: item.id })}
                     onClick={() => void engine.addSerialized([{...item.build(state.width, state.height),elementKind:kind}]).catch(() => notify("عنصر اضافه نشد", "error"))}
-                    className={`flex aspect-square items-center justify-center rounded-lg bg-ink-50 hover:bg-ink-100 ${compact?"max-h-16 p-2":"p-3"}`}
+                    className={`flex aspect-square items-center justify-center rounded-lg bg-ink-50 hover:bg-ink-100 ${gallery?"h-9 w-9 p-1.5":ribbon?"h-9 w-9 shrink-0 p-1.5":compact?"max-h-16 p-2":"p-3"}`}
                     aria-label={`افزودن ${item.label}`}
                     title={item.label}
                   >
@@ -417,7 +417,7 @@ function useEditorUploads() {
   return { uploads, setUploads };
 }
 
-export function UploadsPanel({compact=false}:{compact?:boolean}={}) {
+export function UploadsPanel({compact=false,replaceSelected=false}:{compact?:boolean;replaceSelected?:boolean}={}) {
   const { engine, notify } = useEditor();
   const { uploads, setUploads } = useEditorUploads();
   const [busy, setBusy] = useState(0);
@@ -467,7 +467,7 @@ export function UploadsPanel({compact=false}:{compact?:boolean}={}) {
                 type="button"
                 draggable
                 onDragStart={(e) => setDrag(e, { kind: "image", url: u.url, name: u.name })}
-                onClick={() => engine.addImage(u.url, u.name).catch(() => notify("تصویر اضافه نشد", "error"))}
+                onClick={() => (replaceSelected?engine.replaceSelectedImage(u.url):engine.addImage(u.url, u.name)).catch(() => notify("تصویر اضافه نشد", "error"))}
                 className="block aspect-square w-full overflow-hidden rounded-lg bg-ink-100"
                 title={`Add ${u.name}`}
               >

@@ -69,3 +69,14 @@ describe("per-page campaign progress",()=>{
   expect(campaignPageTitle({...q,name:"آزمون علوم"},doc.posterFields!)).toBe("آزمون علوم");
   expect(campaignPageTitle({...q,name:"صفحهٔ ۲",objects:[]},[])).toBe("محتوا");
  });
+
+ it("keeps sidebar title and form order after visual layer reordering",()=>{
+  const doc=createGuidedEvent(); const page=doc.pages[0];
+  page.objects=page.objects.map((object,i)=>({...object,id:"layer-"+i}));
+  const text=focusedTextLayers(page);
+  const title=campaignPageTitle(page,doc.posterFields!);
+  page.focusedTextOrder=text.map(layer=>layer.id);
+  page.objects.reverse();
+  expect(focusedTextLayers(page).map(layer=>layer.id)).toEqual(text.map(layer=>layer.id));
+  expect(campaignPageTitle(page,doc.posterFields!)).toBe(title);
+ });

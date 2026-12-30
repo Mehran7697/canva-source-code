@@ -10,6 +10,7 @@ type Handlers = {
   zoom: (factor: number) => void;
   showShortcuts: () => void;
   setPanning: (on: boolean) => void;
+  removeFocused?: () => void;
 };
 
 function isTypingTarget(t: EventTarget | null): boolean {
@@ -20,7 +21,7 @@ function isTypingTarget(t: EventTarget | null): boolean {
 }
 
 /** Global editor keyboard shortcuts. Copy/cut/paste are handled via clipboard events. */
-export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): void {
+export function useShortcuts(engine: EditorEngine | null, handlers: Handlers, focused=false): void {
   const ref = useRef(handlers);
   useEffect(() => {
     ref.current = handlers;
@@ -35,6 +36,68 @@ export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): v
       setPanning: (on: boolean) => ref.current.setPanning(on),
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if(focused){
+        if(e.defaultPrevented||e.isComposing||document.querySelector("dialog[open], [data-focused-busy=true]"))return;
+        const mod=e.ctrlKey||e.metaKey;
+        const key=/^Key[A-Z]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
+        if(mod&&!e.altKey&&key==="s"){
+          e.preventDefault();
+          if(isTypingTarget(e.target)&&e.target instanceof HTMLElement)e.target.blur();
+          if(engine.isEditingText())engine.finishTextEditing();
+          h.save();return;
+        }
+        if(isTypingTarget(e.target)||e.target instanceof Element&&e.target.closest('[role="dialog"],[role="menu"],[role="listbox"]'))return;
+        const sel=engine.getState().selection;
+        const act=(fn:()=>unknown)=>{e.preventDefault();if(!e.repeat)void fn()};
+        if(engine.isEditingText()){
+          // Fabric receives typing, deletion, selection and clipboard keystrokes.
+          // Only explicit formatting/history shortcuts leave text editing.
+          if(mod&&!e.altKey&&sel?.text){
+            const text=sel.text;
+            if(key==="z"||key==="y")return act(()=>{const redo=key==="y"||e.shiftKey;engine.finishTextEditing();return redo?engine.redo():engine.undo()});
+            if(!e.shiftKey&&key==="b")return act(()=>engine.updateText({fontWeight:text.fontWeight==="bold"||Number(text.fontWeight)>=600?"normal":"bold"}));
+            if(!e.shiftKey&&key==="i")return act(()=>engine.updateText({fontStyle:text.fontStyle==="italic"?"normal":"italic"}));
+            if(!e.shiftKey&&key==="u")return act(()=>engine.updateText({underline:!text.underline}));
+            const align={l:"left",e:"center",r:"right",j:"justify"} as const;
+            if(!e.shiftKey&&key in align)return act(()=>engine.updateText({textAlign:align[key as keyof typeof align]}));
+            if(e.shiftKey&&(e.code==="Comma"||e.code==="Period"))return act(()=>engine.updateText({fontSize:Math.max(4,Math.min(800,text.fontSize+(e.code==="Period"?1:-1)))}));
+          }
+          if(e.key==="Escape")return act(()=>engine.finishTextEditing());
+          return;
+        }
+        if(mod&&!e.altKey){
+          if(key==="z")return act(()=>e.shiftKey?engine.redo():engine.undo());
+          if(key==="y"&&!e.shiftKey)return act(()=>engine.redo());
+          if(key==="a"&&!e.shiftKey)return act(()=>engine.selectAll());
+          if(key==="d"&&!e.shiftKey&&sel&&!sel.locked)return act(()=>engine.duplicate());
+          if(key==="l"&&e.shiftKey&&sel)return act(()=>engine.toggleLock());
+          if(key==="g"&&sel&&!sel.locked){if(e.shiftKey&&sel.isGroup&&!sel.posterFieldId&&!sel.elementKind)return act(()=>engine.ungroup());if(!e.shiftKey&&sel.canGroup)return act(()=>engine.group());}
+          if(sel&&!sel.locked){
+            if(e.code==="BracketRight")return act(()=>engine.reorder(e.shiftKey?"front":"forward"));
+            if(e.code==="BracketLeft")return act(()=>engine.reorder(e.shiftKey?"back":"backward"));
+            const text=sel.text;
+            if(text&&!e.shiftKey){
+              if(key==="b")return act(()=>engine.updateText({fontWeight:text.fontWeight==="bold"||Number(text.fontWeight)>=600?"normal":"bold"}));
+              if(key==="i")return act(()=>engine.updateText({fontStyle:text.fontStyle==="italic"?"normal":"italic"}));
+              if(key==="u")return act(()=>engine.updateText({underline:!text.underline}));
+              const align={l:"left",e:"center",r:"right",j:"justify"} as const;
+              if(key in align)return act(()=>engine.updateText({textAlign:align[key as keyof typeof align]}));
+            }
+            if(text&&e.shiftKey&&(e.code==="Comma"||e.code==="Period"))return act(()=>engine.updateText({fontSize:Math.max(4,Math.min(800,text.fontSize+(e.code==="Period"?1:-1)))}));
+          }
+          return;
+        }
+        if(mod||e.altKey)return;
+        if(e.key==="?")return act(()=>h.showShortcuts());
+        if(e.key==="Escape"&&sel)return act(()=>engine.deselect());
+        if(e.target instanceof Element&&e.target.closest('button,[role="tablist"],[role="slider"],[role="spinbutton"],[role="combobox"]'))return;
+        if(e.key==="PageUp"||e.key==="PageDown"){
+          const i=engine.activeIndex+(e.key==="PageUp"?-1:1);
+          if(i>=0&&i<engine.getState().pages.length)return act(()=>engine.gotoPage(i));
+        }
+        if(sel&&!sel.locked&&(e.key==="Delete"||e.key==="Backspace"))return act(()=>ref.current.removeFocused?.());
+        return;
+      }
       if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || document.querySelector("dialog[open]")) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
@@ -128,5 +191,5 @@ export function useShortcuts(engine: EditorEngine | null, handlers: Handlers): v
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [engine]);
+  }, [engine,focused]);
 }

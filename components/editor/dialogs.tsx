@@ -317,11 +317,12 @@ export const SHORTCUTS: [string, string][] = [
   ["نمایش میان‌برها", "?"],
 ];
 
-export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+const FOCUSED_SHORTCUTS:[string,string][]=[["ذخیره","Ctrl S"],["بازگردانی / انجام دوباره","Ctrl Z · Ctrl Y / Ctrl Shift Z"],["کپی / برش / چسباندن روی بوم","Ctrl C · Ctrl X · Ctrl V"],["ساخت کپی / انتخاب همه","Ctrl D · Ctrl A"],["ضخیم / مورب / زیرخط","Ctrl B · Ctrl I · Ctrl U"],["تراز چپ / وسط / راست / دوطرفه","Ctrl L · Ctrl E · Ctrl R · Ctrl J"],["اندازه فونت","Ctrl Shift < · Ctrl Shift >"],["قفل یا آزادکردن","Ctrl Shift L"],["گروه‌بندی / باز کردن گروه","Ctrl G · Ctrl Shift G"],["ترتیب لایه‌ها","Ctrl [ · Ctrl ]"],["جابجایی المان","Arrow keys · Shift + arrows"],["حذف / لغو انتخاب","Delete · Esc"],["صفحه قبلی / بعدی","Page Up · Page Down"],["نمایش میانبرها","?"]];
+export function ShortcutsDialog({ open, onClose,focused=false }: { open: boolean; onClose: () => void; focused?:boolean }) {
   return (
     <Dialog open={open} onClose={onClose} title="میان‌برهای صفحه‌کلید" width="max-w-lg">
       <dl className="divide-y divide-ink-100 text-sm">
-        {SHORTCUTS.map(([action, keys]) => (
+        {(focused?FOCUSED_SHORTCUTS:SHORTCUTS).map(([action, keys]) => (
           <div key={action} className="flex justify-between gap-4 py-2">
             <dt className="text-ink-700">{action}</dt>
             <dd dir="auto" className="text-end font-mono text-xs text-ink-500">{keys}</dd>

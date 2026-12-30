@@ -1,22 +1,41 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { DesignPreview } from "@/components/design-preview";
 import { GripVertical, Plus } from "lucide-react";
 import { formatNumber } from "@/lib/i18n";
 import { campaignPageTitle } from "@/lib/design/focused-campaign";
 import type { PosterField } from "@/lib/design/types";
 import type { PageInfo } from "./engine";
 
-export function CampaignPageSidebar({ pages, fields = [], open = true, activeIndex, busy, onSelect, onAppend, onMove }: {
+/** Keep four content slots visible, packing to five when the campaign grows. */
+export function campaignRowHeight(availableHeight:number,contentCount:number){
+  const visible=contentCount>=5?5:4;
+  // Padding, section gaps, fixed add-page button, dividers and row gaps.
+  const reserved=94+4*(visible-1);
+  return Math.max(48,Math.min(92,Math.floor((availableHeight-reserved)/(visible+2))));
+}
+
+export function CampaignPageSidebar({ pages, fields = [], open = true, activeIndex, width, height, busy, onSelect, onAppend, onMove }: {
   pages: readonly PageInfo[];
   fields?: readonly PosterField[];
   open?: boolean;
   activeIndex: number;
+  width: number;
+  height: number;
   busy: boolean;
   onSelect: (index: number) => void;
   onAppend: () => void;
   onMove: (from: number, to: number) => void;
 }) {
+  const navRef=useRef<HTMLElement>(null);
+  const [rowHeight,setRowHeight]=useState(80);
+  useLayoutEffect(()=>{
+    const nav=navRef.current;if(!nav||!open)return;
+    const fit=()=>{if(nav.clientHeight>0)setRowHeight(campaignRowHeight(nav.clientHeight,Math.max(0,pages.length-2)))};
+    fit();if(typeof ResizeObserver==="undefined")return;
+    const observer=new ResizeObserver(fit);observer.observe(nav);return()=>observer.disconnect();
+  },[open,pages.length]);
   const middle = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
   const dragging = useRef<string | null>(null);
@@ -109,14 +128,16 @@ export function CampaignPageSidebar({ pages, fields = [], open = true, activeInd
         const target = index + (event.key === "ArrowUp" ? -1 : 1);
         if (target > 0 && target < pages.length - 1) onMove(index,target);
       }}
-      className={`flex h-10 w-full min-w-0 select-none items-center gap-2 rounded-xl border px-2.5 text-start text-xs transition-colors focus-visible:outline-2 focus-visible:outline-brand-700 disabled:opacity-50 ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === page.id ? "opacity-50" : ""} ${active ? "border-brand-600 bg-[#E5DAF7] text-brand-700 ring-1 ring-inset ring-brand-600" : "border-[#C2BACD] bg-[#F0EDF4] text-ink-700 hover:border-[#91879F]"}`}>
+      style={{height:rowHeight}} data-campaign-page-card
+      className={`flex w-full min-w-0 select-none items-center gap-2 rounded-xl border px-2.5 text-start text-xs transition-colors focus-visible:outline-2 focus-visible:outline-brand-700 disabled:opacity-50 ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === page.id ? "opacity-50" : ""} ${active ? "border-brand-600 bg-[#E5DAF7] text-brand-700 ring-1 ring-inset ring-brand-600" : "border-[#C2BACD] bg-[#F0EDF4] text-ink-700 hover:border-[#91879F]"}`}>
       <span className="shrink-0 min-w-5 text-center font-bold tabular-nums">{number}</span>
-      <span className="min-w-0 flex-1 truncate font-semibold">{caption}</span>
+      <DesignPreview page={page.data} width={width} height={height} fit="contain" maxSize={240} fields={fields} retainPrevious alt="" className="pointer-events-none shrink-0 rounded-md bg-[#DAD4E3] campaign-thumbnail" style={{height:Math.max(36,rowHeight-10),width:Math.max(42,Math.min(80,Math.round((rowHeight-10)*.82)))}}/>
+      <span className="min-w-0 flex-1 line-clamp-3 font-semibold leading-4">{caption}</span>
       {content && <GripVertical size={18} aria-hidden="true" className="pointer-events-none ms-auto shrink-0 text-[#81778F]"/>}
     </button>;
   }
   if (pages.length < 3) return null;
-  return <nav id="campaign-page-sidebar" aria-label="دسترسی سریع صفحات پویش" dir="rtl" className={`hidden min-h-0 w-48 shrink-0 flex-col gap-2 border-e border-[#C2BACD] bg-[#E3DFE8] px-2 pt-14 pb-4 2xl:w-56 ${open?"lg:flex":""}`}>
+  return <nav ref={navRef} id="campaign-page-sidebar" aria-label="دسترسی سریع صفحات پویش" dir="rtl" className={`hidden my-3 ms-3 min-h-0 w-60 shrink-0 flex-col gap-2 rounded-2xl border border-[#C2BACD] bg-[#E3DFE8] px-2 py-2 shadow-sm 2xl:w-[280px] ${open?"lg:flex":""}`}>
     <div className="shrink-0 border-b border-[#C2BACD] pb-2" data-campaign-pinned="start">
       {card(pages[0],0,"شروع")}
     </div>
@@ -128,7 +149,7 @@ export function CampaignPageSidebar({ pages, fields = [], open = true, activeInd
     </div>
     <div className="shrink-0 space-y-2 border-t border-[#C2BACD] pt-2" data-campaign-pinned="end">
       <button type="button" disabled={busy} onClick={onAppend} aria-label="افزودن صفحه قبل از پایان" title="افزودن صفحه"
-        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand-600 bg-[#E5DAF7] text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-700 disabled:opacity-50">
+        className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand-600 bg-[#E5DAF7] text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-700 disabled:opacity-50">
         <Plus size={18}/> افزودن صفحه
       </button>
       {card(pages[pages.length-1],pages.length-1,"پایان")}

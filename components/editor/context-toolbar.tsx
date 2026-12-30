@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { formatNumber } from "@/lib/i18n";
 
 import {
@@ -53,9 +53,14 @@ const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight, j
 const ALIGN_LABELS = { left: "چپ", center: "وسط", right: "راست", justify: "دوطرفه" } as const;
 const ALIGN_ORDER = ["left", "center", "right", "justify"] as const;
 
-export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { onOpenBackground: () => void; compact?:boolean; onDelete?:()=>void }) {
+function ToolbarDisclosure({expanded=false,...props}:ComponentProps<typeof Popover>&{expanded?:boolean}){
+  if(!expanded)return <Popover {...props}/>;
+  return <section className="min-w-0 w-full rounded-lg border border-ink-200 p-2"><h4 className="mb-2 text-xs font-semibold text-ink-700">{props.label}</h4>{typeof props.children==="function"?props.children(()=>{}):props.children}</section>;
+}
+export function ContextToolbar({ onOpenBackground, compact=false, expanded=false, onDelete }: { onOpenBackground: () => void; compact?:boolean; expanded?:boolean; onDelete?:()=>void }) {
   const { engine, state } = useEditor();
   const sel = state.selection;
+  const fontSizesId=useId();
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -95,7 +100,7 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
   const setFontSize = (size: number) => engine.updateText({ fontSize: Math.max(4, Math.min(800, Math.round(size))) });
 
   return (
-    <div className={compact?"flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-[#C2BACD] bg-[#F0EDF4] p-1.5":"flex h-12 items-center gap-0.5 overflow-x-auto px-2 [scrollbar-width:thin]"} role="toolbar" aria-label="ابزارهای عنصر انتخاب‌شده">
+    <div className={compact?"flex min-w-0 flex-wrap items-center gap-0.5 p-0.5 [&_button]:h-7 [&_select]:h-7":"flex h-12 items-center gap-0.5 overflow-x-auto px-2 [scrollbar-width:thin]"} role="toolbar" aria-label="ابزارهای عنصر انتخاب‌شده">
       {locked ? (
         <span className="me-2 flex items-center gap-1.5 rounded-md bg-ink-100 px-2 py-1 text-xs text-ink-700">
           <Lock size={13} /> قفل‌شده
@@ -124,7 +129,7 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
                 </IconButton>
                 <input
                   aria-label="اندازهٔ فونت"
-                  list="font-sizes"
+                  list={fontSizesId}
                   key={text.fontSize}
                   defaultValue={Math.round(text.fontSize)}
                   onKeyDown={(e) => {
@@ -136,7 +141,7 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
                   }}
                   className="h-7 w-11 border-x border-ink-200 text-center text-sm tabular-nums"
                 />
-                <datalist id="font-sizes">
+                <datalist id={fontSizesId}>
                   {FONT_SIZES.map((s) => (
                     <option key={s} value={s} />
                   ))}
@@ -148,13 +153,13 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
             </>
           )}
           {!sel.isImage && !sel.isLine && (
-            <Popover label={text ? "رنگ متن" : compact&&sel.elementKind==="icon"?"رنگ آیکون":"رنگ زمینه"} trigger={({ toggle, open }) => <ColorSwatchButton color={sel.fill} onClick={toggle} open={open} label={text ? "رنگ متن" : compact&&sel.elementKind==="icon"?"رنگ آیکون":"رنگ زمینه"} />}>
+            <ToolbarDisclosure expanded={expanded} label={text ? "رنگ متن" : compact&&sel.elementKind==="icon"?"رنگ آیکون":"رنگ زمینه"} trigger={({ toggle, open }) => <ColorSwatchButton color={sel.fill} onClick={toggle} open={open} label={text ? "رنگ متن" : compact&&sel.elementKind==="icon"?"رنگ آیکون":"رنگ زمینه"} />}>
               <ColorPicker value={sel.fill} onChange={(c) => compact&&sel.elementKind==="icon"?engine.setSelectedIconColor(c):engine.updateSelection({ fill: c })}
                 allowNone={!(compact&&sel.elementKind==="icon") && !text && !state.posterFields.some((field) => field.id === sel.posterFieldId && field.kind === "button")}
                 solidOnly={Boolean(compact&&sel.elementKind==="icon") || state.posterFields.some((field) => field.id === sel.posterFieldId && field.kind === "button")} />
-            </Popover>
+            </ToolbarDisclosure>
           )}
-          {sel.isImage && <Popover label="ویرایش عکس" trigger={({ toggle, open }) => (
+          {sel.isImage && <ToolbarDisclosure expanded={expanded} label="ویرایش عکس" trigger={({ toggle, open }) => (
             <button type="button" onClick={toggle} aria-expanded={open} className="h-8 shrink-0 rounded-md px-2 text-sm text-ink-700 hover:bg-ink-100">ویرایش عکس</button>
           )}>
             <div className="w-56 space-y-3 text-sm text-ink-700">
@@ -170,7 +175,7 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
               <button type="button" disabled={photoBusy} onClick={removeBackground} className="w-full rounded-md bg-brand-600 px-2 py-2 text-white disabled:opacity-50">{photoBusy ? "در حال حذف…" : "حذف پس‌زمینه"}</button>
               {photoError && <p role="alert" className="text-xs text-danger-600">{photoError}</p>}
             </div>
-          </Popover>}
+          </ToolbarDisclosure>}
           {text && (
             <>
               <IconButton label="ضخیم" active={text.fontWeight === "bold" || Number(text.fontWeight) >= 600} onClick={() => engine.updateText({ fontWeight: text.fontWeight === "bold" || Number(text.fontWeight) >= 600 ? "normal" : "bold" })}>
@@ -185,9 +190,11 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
               <IconButton label="خط‌خورده" active={text.linethrough} onClick={() => engine.updateText({ linethrough: !text.linethrough })}>
                 <Strikethrough size={16} />
               </IconButton>
+              {compact?ALIGN_ORDER.map(align=>{const Icon=ALIGN_ICONS[align];return <IconButton key={align} label={"تراز متن: "+ALIGN_LABELS[align]} active={text.textAlign===align} onClick={()=>engine.updateText({textAlign:align})}><Icon size={15}/></IconButton>}):<>
               <IconButton label={`تراز متن: ${ALIGN_LABELS[text.textAlign as keyof typeof ALIGN_LABELS] ?? "چپ"}؛ تغییر به ${ALIGN_LABELS[nextAlign]}`} onClick={() => engine.updateText({ textAlign: nextAlign })}>
                 <AlignIcon size={16} />
               </IconButton>
+              </>}
               <IconButton
                 label={text.direction === "rtl" ? "جهت متن: راست‌به‌چپ؛ تغییر به چپ‌به‌راست" : "جهت متن: چپ‌به‌راست؛ تغییر به راست‌به‌چپ"}
                 active={text.direction === "rtl"}
@@ -195,7 +202,7 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
               >
                 <Pilcrow size={16} />
               </IconButton>
-              <Popover label="فاصله‌ها" trigger={({ toggle, open }) => (
+              <ToolbarDisclosure expanded={expanded} label="فاصله‌ها" trigger={({ toggle, open }) => (
                 <button type="button" onClick={toggle} aria-expanded={open} className="h-8 shrink-0 rounded-md px-2 text-sm text-ink-700 hover:bg-ink-100">
                   فاصله‌ها
                 </button>
@@ -204,11 +211,11 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
                   <Slider label="فاصلهٔ حروف" value={text.charSpacing} min={-100} max={800} step={10} onChange={(v) => engine.updateText({ charSpacing: v })} />
                   <Slider label="ارتفاع خط" value={text.lineHeight} min={0.6} max={3} step={0.05} onChange={(v) => engine.updateText({ lineHeight: v })} format={(v) => v.toFixed(2)} />
                 </div>
-              </Popover>
+              </ToolbarDisclosure>
             </>
           )}
           {!text && !sel.isMulti && !(compact&&sel.elementKind==="icon") && (
-            <Popover label="حاشیه" trigger={({ toggle, open }) => (
+            <ToolbarDisclosure expanded={expanded} label="حاشیه" trigger={({ toggle, open }) => (
               <button type="button" onClick={toggle} aria-expanded={open} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-ink-700 hover:bg-ink-100">
                 <span className="h-4 w-4 rounded-sm border-2" style={{ borderColor: sel.stroke ?? "#c4c2d1" }} /> {sel.isLine ? "خط" : "حاشیه"}
               </button>
@@ -217,19 +224,19 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
                 <Slider label={sel.isLine ? "ضخامت" : "ضخامت حاشیه"} value={sel.strokeWidth} min={0} max={sel.isLine ? 80 : 40} step={1} onChange={(v) => engine.updateSelection({ strokeWidth: v })} />
                 <ColorPicker value={sel.stroke} onChange={(c) => engine.updateSelection({ stroke: c })} />
               </div>
-            </Popover>
+            </ToolbarDisclosure>
           )}
           {sel.radius !== null && (
-            <Popover label="شعاع گوشه‌ها" trigger={({ toggle, open }) => (
+            <ToolbarDisclosure expanded={expanded} label="شعاع گوشه‌ها" trigger={({ toggle, open }) => (
               <button type="button" onClick={toggle} aria-expanded={open} className="h-8 shrink-0 rounded-md px-2 text-sm text-ink-700 hover:bg-ink-100">
                 گوشه‌ها
               </button>
             )}>
               <Slider label="شعاع گوشه‌ها" value={sel.radius} min={0} max={Math.round(Math.min(sel.box.width, sel.box.height) / 2)} step={1} onChange={(v) => engine.updateSelection({ radius: v })} />
-            </Popover>
+            </ToolbarDisclosure>
           )}
           <Divider />
-          <Popover label="جلوه‌ها" trigger={({ toggle, open }) => (
+          <ToolbarDisclosure expanded={expanded} label="جلوه‌ها" trigger={({ toggle, open }) => (
             <button type="button" onClick={toggle} aria-expanded={open} className="h-8 shrink-0 rounded-md px-2 text-sm text-ink-700 hover:bg-ink-100">
               جلوه‌ها
             </button>
@@ -241,14 +248,14 @@ export function ContextToolbar({ onOpenBackground, compact=false, onDelete }: { 
                 سایه
               </label>
             </div>
-          </Popover>
+          </ToolbarDisclosure>
           <IconButton label="قرینهٔ افقی" onClick={() => engine.flip("x")}>
             <FlipHorizontal2 size={16} />
           </IconButton>
           <IconButton label="قرینهٔ عمودی" onClick={() => engine.flip("y")}>
             <FlipVertical2 size={16} />
           </IconButton>
-          {sel.isMulti && (
+          {sel.isMulti && (!compact || sel.canGroup) && (
             <IconButton label="گروه‌بندی (Ctrl+G)" onClick={() => engine.group()}>
               <GroupIcon size={16} />
             </IconButton>

@@ -76,7 +76,7 @@ export function SelectionInspector({compact=false}:{compact?:boolean}={}) {
         </label>
       </> : box.text ? <label className={labelStyle + " min-w-0 flex-1"}>متن کادر
         <textarea key={layerId + ":" + box.text.content} className={inputStyle + (compact?" h-auto! min-h-12 resize-y":" resize-none overflow-y-auto")}
-          defaultValue={box.text.content} rows={compact?2:1} dir="auto"
+          defaultValue={box.text.content} rows={compact?2:1} dir="auto" onFocus={()=>{if(compact)engine.finishTextEditing()}}
           onBlur={(event) => engine.setSelectedTextContent(layerId, event.currentTarget.value)}
           onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") event.currentTarget.blur(); }} />
       </label> : <strong className="text-xs font-medium text-ink-700">کادر انتخاب‌شده</strong>}

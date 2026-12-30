@@ -2,6 +2,7 @@ import { rect, text } from "./builders";
 import { bindTemplateFields, EDUCATIONAL_SIZE, EDUCATIONAL_TEMPLATES, type EducationCategory } from "./educational-templates";
 import { scaleObjects } from "./scale";
 import { destination } from "./navigation";
+import { posterSentenceInputFields } from "./poster-fields";
 import { newPageId, type DesignDoc, type PageData, type PosterField, type SerializedObject } from "./types";
 
 export type GuidedStage = NonNullable<PageData["flowRole"]>;
@@ -73,10 +74,12 @@ export function newGuidedContentPage(size: { width:number; height:number }): Pag
 /** A condition is authored only for single-choice input fields visible on this page. */
 export function guidedChoiceFields(page: PageData | undefined, fields: readonly PosterField[]): PosterField[] {
   const ids=new Set<string>();
+  const byId=new Map(fields.map(field=>[field.id,field]));
   function visit(objects: SerializedObject[]) {
     for(const obj of objects) {
       if(obj.visible === false) continue;
       if(typeof obj.posterFieldId === "string" && !obj.showValue) ids.add(obj.posterFieldId);
+      if(!obj.showValue) for(const field of posterSentenceInputFields(obj,byId)) ids.add(field.id);
       if(Array.isArray(obj.objects)) visit(obj.objects as SerializedObject[]);
     }
   }

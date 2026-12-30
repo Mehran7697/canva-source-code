@@ -13,6 +13,8 @@ export const EDUCATIONAL_CATEGORIES = [
   { id: "yes-no", label: "بله یا خیر" },
   { id: "true-false", label: "درست یا نادرست" },
   { id: "blank-choice", label: "جای خالی چندگزینه‌ای" },
+  { id: "inline-blank-choice", label: "جای خالی داخل جمله (انتخابی)" },
+  { id: "inline-blank-text", label: "جای خالی داخل جمله (تایپی)" },
   { id: "short", label: "پاسخ کوتاه" },
   { id: "written", label: "پاسخ تشریحی" },
   { id: "numeric", label: "پاسخ عددی" },
@@ -38,7 +40,7 @@ const palettes: Record<"start" | "finish" | "student" | "choice" | "blank", Pale
 
 function createTemplate(id: EducationCategory, name: string, hint: string, title: string, subtitle: string) {
   const c = id === "start" || id === "finish" || id === "student"
-    ? palettes[id] : id === "blank" || id === "blank-choice" || id === "two-blanks" || id === "numeric"
+    ? palettes[id] : id === "blank" || id === "blank-choice" || id === "inline-blank-choice" || id === "inline-blank-text" || id === "two-blanks" || id === "numeric"
       ? palettes.blank : palettes.choice;
   const fields: PosterField[] = [];
   const objects: SerializedObject[] = [];
@@ -132,6 +134,20 @@ function createTemplate(id: EducationCategory, name: string, hint: string, title
       input("جای خالی را انتخاب کن", 680, "choice", ["عسل", "شیر", "آب", "روغن"]);
       questionControls();
       break;
+    case "inline-blank-choice": {
+      const posterFieldId = field({ label: "جای خالی جمله", kind: "choice", options: ["عسل", "شیر", "آب", "روغن"], required: true, showOnPoster: true });
+      objects.push({ ...txt(70, 530, 760, "زنبور از شهد گل … درست می‌کند.", 40, c.ink, true), posterTextInput: true,
+        posterTextBindings: [{ token: "…", fieldId: posterFieldId }], name: "جملهٔ دارای جای خالی" });
+      questionControls();
+      break;
+    }
+    case "inline-blank-text": {
+      const posterFieldId = field({ label: "پاسخ جای خالی", kind: "text", options: [], required: true, showOnPoster: true });
+      objects.push({ ...txt(70, 530, 760, "زنبور از شهد گل … درست می‌کند.", 40, c.ink, true), posterTextInput: true,
+        posterTextBindings: [{ token: "…", fieldId: posterFieldId }], name: "جملهٔ قابل تکمیل" });
+      questionControls();
+      break;
+    }
     case "short":
       question("یک جانور نام ببر که در آب زندگی می‌کند.");
       input("نام جانور", 700);
@@ -193,6 +209,8 @@ export const EDUCATIONAL_TEMPLATES = [
   createTemplate("yes-no", "سؤال بله یا خیر", "دو گزینهٔ قابل لمس", "بله یا خیر؟", "یکی از دو پاسخ را انتخاب کن."),
   createTemplate("true-false", "سؤال درست یا نادرست", "درستی یک جمله را مشخص کن", "درست یا نادرست؟", "جمله را بخوان و درستی آن را مشخص کن."),
   createTemplate("blank-choice", "جای خالی چندگزینه‌ای", "تکمیل جمله با انتخاب یک گزینه", "کدام کلمه جا افتاده؟", "کلمهٔ مناسب را از فهرست انتخاب کن."),
+  createTemplate("inline-blank-choice", "جای خالی داخل جمله (انتخابی)", "گزینه دقیقاً در جای خالی متن انتخاب می‌شود", "کدام کلمه جا افتاده؟", "روی جای خالی جمله بزن و کلمهٔ مناسب را انتخاب کن."),
+  createTemplate("inline-blank-text", "جای خالی داخل جمله (تایپی)", "تایپ مستقیم روی سه‌نقطه با نشانگر چشمک‌زن", "جمله رو کامل کن", "روی سه‌نقطه بزن و کلمهٔ مناسب را همان‌جا بنویس."),
   createTemplate("short", "سؤال پاسخ کوتاه", "پاسخ در یک کلمه یا عبارت", "پاسخ کوتاه", "جوابت را با یک کلمه یا عبارت بنویس."),
   createTemplate("written", "سؤال تشریحی", "کادر بزرگ‌تر برای چند جمله", "پاسخ تشریحی", "دلیل یا توضیح خودت را بنویس."),
   createTemplate("numeric", "سؤال پاسخ عددی", "فقط رقم فارسی یا انگلیسی پذیرفته می‌شود", "پاسخ عددی", "جوابت را فقط با رقم وارد کن."),
@@ -225,6 +243,7 @@ export function bindTemplateFields(pages: { background: PageBackground; objects:
   function remap(layer: SerializedObject): SerializedObject {
     const mapped = ids.get(String(layer.posterFieldId ?? ""));
     return { ...layer, ...(mapped ? { posterFieldId: mapped } : {}),
+      ...(Array.isArray(layer.posterTextBindings) ? { posterTextBindings: layer.posterTextBindings.map(binding => ({ ...binding, fieldId: ids.get(binding.fieldId) ?? binding.fieldId })) } : {}),
       ...(Array.isArray(layer.objects) ? { objects: (layer.objects as SerializedObject[]).map(remap) } : {}) };
   }
   return { pages: pages.map((p) => ({ ...p, objects: p.objects.map(remap) })), fields: added };

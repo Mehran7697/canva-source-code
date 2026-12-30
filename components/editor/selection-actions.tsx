@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover } from "@/components/ui/popover";
+import { formatNumber } from "@/lib/i18n";
 import { templateFields } from "@/lib/design/csv";
 import { useEditor } from "./editor-context";
 import { PosterFieldBinding } from "./poster-field-binding";
@@ -91,11 +92,13 @@ function VariableForm({ layerId, currentText, onApply }: {
   );
 }
 
-export function SelectionActions({ workspaceRef, onManageVariables, onTogglePosition, positionOpen }: {
+export function SelectionActions({ workspaceRef, onManageVariables, onTogglePosition, positionOpen, focused=false, onDelete }: {
   workspaceRef: RefObject<HTMLDivElement | null>;
   onManageVariables: () => void;
   onTogglePosition: () => void;
   positionOpen: boolean;
+  focused?: boolean;
+  onDelete?: () => void;
 }) {
   const { engine, state, notify } = useEditor();
   const variableTrigger = useRef<HTMLButtonElement>(null);
@@ -201,7 +204,7 @@ export function SelectionActions({ workspaceRef, onManageVariables, onTogglePosi
         dir="rtl"
       aria-label="عملیات عنصر انتخاب‌شده"
       data-selection-actions=""
-      className="fixed z-20 flex items-center justify-between rounded-xl border border-brand-200 bg-white px-2 shadow-pop"
+      className={`fixed ${focused?"z-[15]":"z-20"} flex items-center justify-between rounded-xl border border-brand-200 bg-white px-2 shadow-pop`}
       style={{ ...position, width: WIDTH, height: HEIGHT }}
       onKeyDown={(event) => {
         if (event.key === " " && event.target instanceof HTMLButtonElement) event.stopPropagation();
@@ -227,7 +230,7 @@ export function SelectionActions({ workspaceRef, onManageVariables, onTogglePosi
             return (
               <div className="space-y-3">
                 <PosterFieldBinding layerId={layerId} pageId={state.pages[state.activePage]?.id} onClose={closeAndFocus} onManage={onManageVariables} />
-                {text && (
+                {text && (!focused||(!selection.posterTextBindings?.length&&!selection.posterFieldId&&!selection.clickTarget)) && (
                   <details className="space-y-2 border-t border-ink-200 pt-2">
                     <summary className="cursor-pointer text-xs text-ink-600">متغیر ساخت گروهی</summary>
                     <VariableForm layerId={layerId} currentText={text.content} onApply={closeAndFocus} />
@@ -248,7 +251,7 @@ export function SelectionActions({ workspaceRef, onManageVariables, onTogglePosi
       <SelectionActionButton label="ساخت کپی" onClick={duplicate} disabled={duplicating}>
         <Copy size={17} />
       </SelectionActionButton>
-      <SelectionActionButton label="حذف" className="text-danger-600" onClick={() => engine.deleteSelection()} disabled={locked}>
+      <SelectionActionButton label="حذف" className="text-danger-600" onClick={onDelete??(()=>engine.deleteSelection())} disabled={locked}>
         <Trash2 size={17} />
       </SelectionActionButton>
       <SelectionActionButton label="موقعیت" aria-expanded={positionOpen}
@@ -273,8 +276,9 @@ export function SelectionActions({ workspaceRef, onManageVariables, onTogglePosi
               ["backward", "انتقال یک لایه عقب"],
               ["back", "انتقال به عقب‌ترین لایه"],
             ] as const).map(([direction, label]) => (
-              <Button key={direction} variant="ghost" size="sm" className="justify-start" onClick={() => {
-                engine.reorder(direction);
+              <Button key={direction} variant="ghost" size="sm" className="justify-start" title={focused&&direction==="forward"?"جلوتر از نزدیک‌ترین المان هم‌پوشان":focused&&direction==="backward"?"عقب‌تر از نزدیک‌ترین المان هم‌پوشان":label} onClick={() => {
+                const moved=engine.reorder(direction);
+                if(focused){const list=engine.getState().layers.filter(layer=>!layer.background);const i=list.findIndex(layer=>layer.selected);notify(moved?(selection.isMulti?"ترتیب لایه‌ها تغییر کرد.":i>=0?"ترتیب تغییر کرد؛ لایهٔ "+formatNumber(i+1)+" از "+formatNumber(list.length):"ترتیب تغییر کرد."):"لایه در همین سمت به انتها رسیده است.");}
                 close();
               }}>
                 {label}

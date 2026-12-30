@@ -13,13 +13,13 @@ export const CAMPAIGN_SETTINGS = [
 ] as const;
 export type CampaignSettingsSection = typeof CAMPAIGN_SETTINGS[number]["id"];
 
-export function CampaignSettingsTabs({section, onChange}: {section:CampaignSettingsSection;onChange:(value:CampaignSettingsSection)=>void}) {
+export function CampaignSettingsTabs({section, onChange, appearance="panel", expanded=true}: {section:CampaignSettingsSection;onChange:(value:CampaignSettingsSection)=>void;appearance?:"panel"|"header";expanded?:boolean}) {
   const refs = useRef<Array<HTMLButtonElement|null>>([]);
   return <div dir="rtl" role="tablist" aria-label="ابزارهای ویرایش صفحه" className="flex min-w-0 shrink-0 gap-0.5 overflow-x-auto overscroll-x-contain px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     {CAMPAIGN_SETTINGS.map(({id,label,Icon,accent,tint},index)=>{
       const active=section===id;
       return <button key={id} ref={el=>{refs.current[index]=el}} type="button" role="tab"
-        id={"campaign-settings-tab-"+id} aria-controls="campaign-settings-panel" aria-selected={active} tabIndex={active?0:-1}
+        id={"campaign-settings-tab-"+id} aria-controls="campaign-settings-panel" aria-selected={active} aria-expanded={appearance==="header"?active&&expanded:undefined} tabIndex={active?0:-1}
         onClick={()=>onChange(id)}
         onKeyDown={event=>{
           const count=CAMPAIGN_SETTINGS.length;
@@ -27,8 +27,8 @@ export function CampaignSettingsTabs({section, onChange}: {section:CampaignSetti
           if(next===null)return;
           event.preventDefault();onChange(CAMPAIGN_SETTINGS[next].id);refs.current[next]?.focus();
         }}
-        style={active?{color:accent,backgroundColor:tint}:undefined}
-        className={`flex min-w-[70px] flex-1 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-current ${active?"":"text-[#575368] hover:bg-[#F0EDF4]"}`}>
+        style={active&&(appearance==="panel"||expanded)?{color:accent,backgroundColor:tint}:undefined}
+        className={`flex min-w-[70px] flex-1 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-current ${appearance==="header"?active&&expanded?"":"text-white hover:bg-white/15":active?"":"text-[#575368] hover:bg-[#F0EDF4]"}`}>
         <Icon size={17} strokeWidth={1.8} aria-hidden="true"/>{label}
       </button>;
     })}

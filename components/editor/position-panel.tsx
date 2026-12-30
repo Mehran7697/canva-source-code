@@ -6,6 +6,7 @@ import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Lock, Unlock,
 } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { formatNumber } from "@/lib/i18n";
 import { useEditor } from "./editor-context";
 import type { SelectionGeometry, SelectionGeometryKey } from "./engine";
 import { LayersPanel } from "./panels";
@@ -114,9 +115,10 @@ export function PositionPanel({compact=false}:{compact?:boolean}={}) {
   const [tab, setTab] = useState<PositionTab>(() => sel ? "arrange" : "layers");
   const id = useId();
   const buttons = useRef<Partial<Record<PositionTab, HTMLButtonElement | null>>>({});
-  const selectedIndex = state.layers.findIndex(layer => layer.selected);
+  const editableLayers=state.layers.filter(layer=>!layer.background);
+  const selectedIndex = editableLayers.findIndex(layer => layer.selected);
   const atFront = !sel?.isMulti && selectedIndex === 0;
-  const atBack = !sel?.isMulti && selectedIndex === state.layers.length - 1;
+  const atBack = !sel?.isMulti && selectedIndex === editableLayers.length - 1;
   return (
     <div dir="rtl">
       <div role="tablist" aria-label="بخش‌های موقعیت" className={`${compact?"mb-2":"mb-4"} grid grid-cols-2 border-b border-ink-100`}
@@ -146,9 +148,10 @@ export function PositionPanel({compact=false}:{compact?:boolean}={}) {
         ) : (
           <div className={compact?"space-y-2":"space-y-4"}>
             {compact && sel.layerId && sel.geometry && <AdvancedPosition compact key={sel.layerId} layerId={sel.layerId} geometry={sel.geometry} locked={sel.locked}/>}
+            {selectedIndex>=0&&!sel.isMulti&&<p role="status" className="text-xs text-ink-500">لایهٔ {formatNumber(selectedIndex+1)} از {formatNumber(editableLayers.length)} (از رو)</p>}
             <div className={compact?"grid grid-cols-2 gap-1.5 @min-[550px]:grid-cols-4":"grid grid-cols-2 gap-2"} aria-label="ترتیب لایه‌ها" role="group">
               {ARRANGE.map(([direction, label, Icon]) => (
-                <button key={direction} type="button" onClick={() => engine.reorder(direction)}
+                <button key={direction} type="button" title={compact&&direction==="forward"?"جلوتر از نزدیک‌ترین المان هم‌پوشان؛ وگرنه یک لایه جلو":compact&&direction==="backward"?"عقب‌تر از نزدیک‌ترین المان هم‌پوشان؛ وگرنه یک لایه عقب":label} onClick={() => engine.reorder(direction)}
                   disabled={sel.locked || (direction === "forward" || direction === "front" ? atFront : atBack)}
                   className={actionStyle}>
                   <Icon size={16} className="shrink-0" aria-hidden="true" /> {label}

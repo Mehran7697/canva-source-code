@@ -2,11 +2,14 @@
 
 import { ActiveSelection, Canvas, FabricImage, FabricObject, Group, IText, Point, Rect, Textbox, filters, type TPointerEventInfo } from "fabric";
 import { loadFonts } from "@/lib/design/fonts";
-import { MAX_OBJECTS_PER_PAGE, MAX_POSTER_FIELDS, newPageId, type DesignDoc, type PageBackground, type PageData, type PageTransitionKind, type PosterField, type SerializedObject } from "@/lib/design/types";
+import { MAX_OBJECTS_PER_PAGE, MAX_POSTER_FIELDS, newPageId, posterFieldSchema, type DesignDoc, type PageBackground, type PageData, type PageTransitionKind, type PosterField, type SerializedObject } from "@/lib/design/types";
 import { buttonFrameWithColors, canBindPosterField, canInsertPosterText, canTypePosterText, posterButtonFrameColor, type PosterTextBinding } from "@/lib/design/poster-fields";
 import { type PosterButtonAction } from "@/lib/design/navigation";
 import { scaleObjects } from "@/lib/design/scale";
+import { inlineChoiceAsText } from "@/lib/design/focused-campaign";
+import { planLayerOrder, type LayerOrderDirection } from "@/lib/design/layer-order";
 import { editorRenderDensity } from "@/lib/design/render-quality";
+import { enableRtlTextCaret } from "./rtl-text-caret";
 import { drawChoicePreviews } from "./choice-preview";
 import { ICONS, SHAPES } from "./elements";
 import { ICON_GROUPS } from "./icon-catalog";
@@ -53,9 +56,12 @@ export type SelectionInfo = {
   isGroup: boolean;
   isMulti: boolean;
   isText: boolean;
+  editingText?: boolean;
+  canGroup?: boolean;
   isImage: boolean;
   isLine: boolean;
   fill: string | null;
+  background: string | null;
   stroke: string | null;
   strokeWidth: number;
   opacity: number;
@@ -65,7 +71,7 @@ export type SelectionInfo = {
   box: { x: number; y: number; width: number; height: number; angle: number };
 };
 
-export type LayerInfo = { id: string; name: string; type: string; locked: boolean; visible: boolean; selected: boolean };
+export type LayerInfo = { id: string; name: string; type: string; locked: boolean; visible: boolean; selected: boolean; background?: boolean };
 
 export type PageInfo = { id: string; name?: string; background: PageBackground; data: PageData };
 
@@ -129,7 +135,7 @@ function labelOf(object: FabricObject): Textbox|undefined {
 }
 function canLabelElement(object:FabricObject):boolean {
   const kind=elementKindOf(object);
-  return !object.locked && !object.posterFieldId && !object.clickTarget && !object.posterTextInput && !object.posterTextBindings?.length && !object.posterParticipantCounter && (kind==="shape"||kind==="icon") && object.width>0 && object.height>0;
+  return !object.locked && !object.posterFieldId && !object.posterTextInput && !object.posterTextBindings?.length && !object.posterParticipantCounter && (kind==="shape"||kind==="icon") && object.width>0 && object.height>0;
 }
 function iconColorOf(object:FabricObject):string|null {
   if(object instanceof Group){for(const child of object.getObjects())if(child.name!==ELEMENT_LABEL_NAME){const color=iconColorOf(child);if(color)return color;}return null;}
@@ -283,6 +289,7 @@ export class EditorEngine {
         locked: !!o.locked,
         visible: o.visible !== false,
         selected: activeIds.has(o.id),
+        background: o.pageBackgroundImage === true,
       }))
       .reverse();
     return {
@@ -344,9 +351,12 @@ export class EditorEngine {
       isGroup: !isMulti && active instanceof Group,
       isMulti,
       isText,
+      editingText: isText && (active as IText).isEditing,
+      canGroup: isMulti && objects.every(o=>!o.locked&&!o.posterFieldId&&!o.clickTarget&&!o.posterTextInput&&!o.posterTextBindings?.length&&!o.posterParticipantCounter),
       isImage: !isMulti && active instanceof FabricImage,
       isLine: !isMulti && typeOf(active) === "line",
       fill: frameColor || (button && button.color) || (kind==="icon"?iconColorOf(active):null) || solidColor(leaf?.fill),
+      background:solidColor(active.backgroundColor),
       stroke: solidColor(leaf?.stroke),
       strokeWidth: leaf?.strokeWidth ?? 0,
       opacity: active.opacity ?? 1,
@@ -376,6 +386,7 @@ export class EditorEngine {
   private bindEvents(): void {
     const c = this.canvas;
     c.on("object:modified", () => this.commit());
+    c.on("text:editing:entered", () => this.emit());
     c.on("text:editing:exited", () => this.commit());
     c.on("text:changed", () => this.emit());
     const selectionChanged = () => { const object=c.getActiveObject(); if (object) this.applyFocusedLayout(object); this.emit(); };
@@ -385,7 +396,20 @@ export class EditorEngine {
     c.on("before:transform", () => { this.snapCache = null; this.guides = []; });
     c.on("object:moving", (e) => this.snap(e.target));
     c.on("object:scaling", () => this.emit());
-    c.on("mouse:up", () => {
+    c.on("object:resizing", () => this.emit());
+    c.on("object:rotating", () => this.emit());
+    c.on("mouse:up", (event) => {
+      // A click in ordinary text places a real Fabric caret. Moving or dragging a
+      // resize handle must never activate editing.
+      const target=event.target;
+      if(this.focusedLayout&&event.isClick&&target instanceof IText&&target.editable&&!target.isEditing&&!event.transform?.corner&&!("button" in event.e&&event.e.button!==0)){
+        queueMicrotask(()=>{
+          if(!this.focusedLayout||this.loading||this.disposed||target.isEditing||!target.editable||c.getActiveObject()!==target)return;
+          target.setCursorByClick(event.e);
+          target.enterEditing(event.e);
+          c.requestRenderAll();
+        });
+      }
       this.snapCache = null;
       if (this.guides.length) {
         this.guides = [];
@@ -464,7 +488,12 @@ export class EditorEngine {
     // Canvas-level serialization realizes active-selection transforms, so selected
     // objects are saved in page coordinates rather than relative to the selection.
     const { objects } = this.canvas.toObject(SERIALIZE_PROPS) as { objects: SerializedObject[] };
-    this.pages = this.pages.map((p, i) => (i === this.active ? { ...p, objects: stripOrigin(objects) } : p));
+    this.pages = this.pages.map((p, i) => {
+      if(i!==this.active)return p;
+      const next={...p,objects:stripOrigin(objects)};
+      if(p.focusedTextOrder){const ids=next.objects.filter(o=>typeof o.text==="string"&&typeof o.id==="string").map(o=>String(o.id));next.focusedTextOrder=[...p.focusedTextOrder.filter(id=>ids.includes(id)),...ids.filter(id=>!p.focusedTextOrder!.includes(id))];}
+      return next;
+    });
   }
 
   private snapshot(): string {
@@ -623,17 +652,18 @@ export class EditorEngine {
 
   private prepare(obj: FabricObject): void {
     if (!obj.id) obj.id = uid();
+    if(obj instanceof IText)enableRtlTextCaret(obj);
     applyLockState(obj);
     this.applyFocusedLayout(obj);
   }
 
-  /** A lightweight canvas view: drag and select, without resizing or text editing. */
+  /** Campaign canvas uses the existing interactive Fabric controls and document. */
   setFocusedLayout(enabled: boolean): void {
     if (this.focusedLayout === enabled || this.disposed) return;
     this.deselect();
     this.focusedLayout = enabled;
-    this.canvas.selection = !enabled;
-    this.canvas.selectionKey = enabled ? [] : "shiftKey";
+    this.canvas.selection = true;
+    this.canvas.selectionKey = "shiftKey";
     for (const object of this.canvas.getObjects()) {
       applyLockState(object);
       this.applyFocusedLayout(object);
@@ -643,9 +673,10 @@ export class EditorEngine {
 
   private applyFocusedLayout(object: FabricObject): void {
     if (!this.focusedLayout) return;
+    if(object instanceof IText)enableRtlTextCaret(object);
     // These interaction-only flags are not part of SERIALIZE_PROPS or Fabric's artwork JSON.
-    object.hasControls = false;
-    if (object instanceof IText) object.editable = false;
+    object.hasControls = !object.locked && !(object instanceof IText && object.isEditing);
+    if (object instanceof IText) object.editable = !object.locked && !object.posterFieldId && !object.clickTarget && !object.posterTextBindings?.length && !object.posterParticipantCounter && !object.posterComputed;
   }
 
   async gotoPage(index: number): Promise<void> {
@@ -950,6 +981,14 @@ export class EditorEngine {
     return a instanceof IText && a.isEditing;
   }
 
+  finishTextEditing(): boolean {
+    if(!this.isEditingText())return false;
+    this.exitEditing();
+    this.canvas.requestRenderAll();
+    this.emit();
+    return true;
+  }
+
   private exitEditing(): void {
     const a = this.canvas.getActiveObject();
     if (a instanceof IText && a.isEditing) a.exitEditing();
@@ -1015,6 +1054,7 @@ export class EditorEngine {
   group(): void {
     const active = this.canvas.getActiveObject();
     if (!(active instanceof ActiveSelection)) return;
+    if(this.focusedLayout&&!this.selectionInfo()?.canGroup)return;
     const c = this.canvas;
     const all = c.getObjects();
     const objects = [...c.getActiveObjects()].sort((a, b) => all.indexOf(a) - all.indexOf(b));
@@ -1032,6 +1072,7 @@ export class EditorEngine {
   ungroup(): void {
     const active = this.canvas.getActiveObject();
     if (!(active instanceof Group) || active instanceof ActiveSelection || active.locked) return;
+    if(this.focusedLayout&&(active.posterFieldId||active.elementKind))return;
     const c = this.canvas;
     const index = c.getObjects().indexOf(active);
     c.discardActiveObject();
@@ -1056,21 +1097,26 @@ export class EditorEngine {
     this.commit();
   }
 
-  reorder(direction: "forward" | "backward" | "front" | "back"): void {
-    const c = this.canvas;
-    const all = c.getObjects();
-    const objects = [...c.getActiveObjects()].sort((a, b) => all.indexOf(a) - all.indexOf(b));
-    if (!objects.length) return;
-    // Iteration order keeps the relative stacking of a multi-selection intact.
-    if (direction === "forward" || direction === "back") objects.reverse();
-    for (const o of objects) {
-      if (direction === "forward") c.bringObjectForward(o);
-      else if (direction === "backward") c.sendObjectBackwards(o);
-      else if (direction === "front") c.bringObjectToFront(o);
-      else c.sendObjectToBack(o);
-    }
+  private rememberFocusedTextOrder():void {
+    const page=this.pages[this.active];
+    if(!this.focusedLayout||!page||page.focusedTextOrder)return;
+    this.pages=this.pages.map((p,i)=>i===this.active?{...p,focusedTextOrder:this.canvas.getObjects().filter(o=>o instanceof IText&&o.id).map(o=>o.id!)}:p);
+  }
+
+  reorder(direction: LayerOrderDirection): boolean {
+    const c=this.canvas;
+    const all=c.getObjects();
+    const selected=c.getActiveObjects();
+    if(!selected.length||selected.some(o=>o.locked)||this.loading)return false;
+    const order=planLayerOrder(all,selected,direction,o=>o.pageBackgroundImage===true,
+      this.focusedLayout?(a,b)=>a.visible!==false&&b.visible!==false&&a.isOverlapping(b):undefined);
+    if(order.every((object,index)=>object===all[index]))return false;
+    this.rememberFocusedTextOrder();
+    // Explicit stack indices keep drawing, serialization and the layer list in sync.
+    order.forEach((object,index)=>{if(c.getObjects()[index]!==object)c.moveObjectTo(object,index)});
     c.requestRenderAll();
     this.commit();
+    return true;
   }
 
   align(mode: AlignMode): void {
@@ -1254,12 +1300,53 @@ export class EditorEngine {
     }else{
       const index=c.getObjects().indexOf(object),kind=elementKindOf(object),name=object.name;
       c.discardActiveObject();c.remove(object);
-      object.id=uid();
+      const clickTarget=object.clickTarget,checkInputs=object.checkInputs;
+      object.clickTarget=undefined;object.checkInputs=undefined;object.id=uid();
       const group=new Group([object,label],{originX:"center",originY:"center"});
-      group.id=layerId;group.name=name;group.elementKind=kind;
+      group.id=layerId;group.name=name;group.elementKind=kind;group.clickTarget=clickTarget;group.checkInputs=checkInputs;
       this.prepare(group);c.insertAt(index,group);c.setActiveObject(group);group.setCoords();
     }
     c.requestRenderAll();this.commit();return true;
+  }
+
+  /** Make selected artwork an interaction without replacing the artwork. */
+  setFocusedInteraction(target:string,validate:boolean):boolean{
+    if(this.loading||this.disposed)return false;
+    let active=this.canvas.getActiveObject();
+    if(active instanceof ActiveSelection){
+      if(!target||!this.selectionInfo()?.canGroup)return false;
+      this.group();active=this.canvas.getActiveObject();
+    }
+    if(!active||active.locked||active.posterFieldId||active.posterTextInput||active.posterTextBindings?.length||active.posterParticipantCounter||active.posterComputed)return false;
+    this.exitEditing();
+    this.setInteraction(target,validate);
+    this.applyFocusedLayout(active);this.canvas.requestRenderAll();this.emit();return true;
+  }
+  setSelectedObjectBackground(color:string):boolean{
+    const active=this.canvas.getActiveObject();
+    if(!active||active.locked||active instanceof ActiveSelection)return false;
+    active.set("backgroundColor",color==="transparent"||color==="none"?"":color);
+    this.canvas.requestRenderAll();this.commit();return true;
+  }
+  /** Button appearance belongs to this layer; copy an existing shared variable before editing it. */
+  updateSelectedButtonField(layerId:string,patch:Partial<NonNullable<PosterField["button"]>>):boolean{
+    const active=this.canvas.getActiveObject();
+    if(!active||active.id!==layerId||active.locked||active instanceof ActiveSelection)return false;
+    const field=this.posterFields.find(f=>f.id===active.posterFieldId&&f.kind==="button");
+    if(!field?.button)return false;
+    const result=posterFieldSchema.safeParse({...field,button:{...field.button,...patch}});
+    if(!result.success)return false;
+    let references=0;
+    function visit(objects:SerializedObject[]){for(const o of objects){if(o.posterFieldId===field!.id)references++;if(Array.isArray(o.objects))visit(o.objects as SerializedObject[])}}
+    for(const page of this.toDoc().pages)visit(page.objects);
+    let next=result.data;
+    if(references>1){
+      if(this.posterFields.length>=MAX_POSTER_FIELDS)return false;
+      next={...next,id:crypto.randomUUID()};
+      this.posterFields=[...this.posterFields,next];active.posterFieldId=next.id;
+    }else this.posterFields=this.posterFields.map(f=>f.id===field.id?next:f);
+    this.paintButtonFrame(active,next,true);
+    this.canvas.requestRenderAll();this.commit();return true;
   }
 
   setInteraction(target: string, checkInputs: boolean, showValue = false): void {
@@ -1469,9 +1556,21 @@ export class EditorEngine {
     return true;
   }
 
+  convertInlineChoiceToTyping(layerId: string, fieldId: string): boolean {
+    if(this.loading||this.disposed)return false;
+    const next=inlineChoiceAsText(this.toDoc(),this.active,layerId,fieldId);
+    if(!next)return false;
+    this.posterFields=this.posterFields.map(field=>field.id===next.id?next:field);
+    this.canvas.requestRenderAll();
+    this.commit();
+    return true;
+  }
+
   updateFocusedText(layerId: string, text: string): boolean {
     const layer = this.canvas.getObjects().find(obj => obj.id === layerId);
-    if (this.loading || this.disposed || !(layer instanceof IText) || layer.locked || layer.visible === false || layer.posterFieldId || layer.clickTarget || layer.posterTextBindings?.length) return false;
+    if (this.loading || this.disposed || !(layer instanceof IText) || layer.locked || layer.visible === false || layer.posterFieldId || layer.clickTarget) return false;
+    if (layer.posterTextInput && layer.posterTextBindings?.some(binding=>binding.token==="…") && !text.includes("…")) text=text.replace(/\.{3}/,"…");
+    if (layer.posterTextBindings?.length && (!layer.posterTextInput || layer.posterTextBindings.some(binding=>!text.includes(binding.token)))) return false;
     if (layer.text === text) return true;
     layer.set({ styles: {}, text });
     layer.initDimensions();
@@ -1560,9 +1659,13 @@ export class EditorEngine {
   /** Moves a layer to a position in the top-first layer list. */
   moveLayer(id: string, toListIndex: number): void {
     const obj = this.findById(id);
-    if (!obj) return;
-    const count = this.canvas.getObjects().length;
-    const index = Math.max(0, Math.min(count - 1, count - 1 - toListIndex));
+    if (!obj || obj.locked || obj.pageBackgroundImage) return;
+    const all = this.canvas.getObjects();
+    const count = all.length;
+    const floor=all.filter(object=>object.pageBackgroundImage===true).length;
+    const index = Math.max(floor, Math.min(count - 1, count - 1 - toListIndex));
+    if(all.indexOf(obj)===index)return;
+    this.rememberFocusedTextOrder();
     this.canvas.moveObjectTo(obj, index);
     this.canvas.requestRenderAll();
     this.commit();
